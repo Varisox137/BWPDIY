@@ -87,7 +87,6 @@ function checkUpdate() {
 }
 checkUpdate();
 setInterval(checkUpdate, 60000);
-if (location.hash === '#battle' && extOptions.marker) showTab('battle');
 if (location.hash === '#layout' && extOptions.layout) showTab('layout');  // 布局 hash 深链（布局 tab 隐藏时不跳转）
 
 function hasUnsavedChanges() {

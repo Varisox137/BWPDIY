@@ -384,6 +384,7 @@ function clearCard() {
   cPreviewSeq++; cPreviewAppliedSeq = cPreviewSeq;
   cPortraitSeq++; cPortraitAppliedSeq = cPortraitSeq;
   curCard = null; cardData = null; formData = null; cDirty = false;
+  leaveBattlePreview();
   resetUndo();
   document.getElementById('c-form').textContent = '未选中卡牌';
   syncCardFrameButtons();
@@ -748,7 +749,10 @@ document.getElementById('c-del-card').onclick = async () => {
 // ---- 中栏预览：主卡/头像各有独立序号与 objectURL ----
 const cSubpreviews = document.getElementById('c-subpreviews');
 function syncSubpreviews() {
-  cSubpreviews.style.display = cPortraitImg.style.display !== 'none' ? 'flex' : 'none';
+  const entity = document.getElementById('b-preview');
+  const visible = cPortraitImg.style.display !== 'none' ||
+    (entity && entity.style.display !== 'none');
+  cSubpreviews.style.display = visible ? 'flex' : 'none';
 }
 function scheduleCardPreview() {
   clearTimeout(cPreviewTimer);
@@ -778,12 +782,15 @@ async function cHandlePreviewResponse(r, seq) {
 }
 async function cPreviewProject() {
   if (!curProject || !curCard) return;
+  ensureBattleState();
   cPreviewPortrait(false);
+  scheduleBattlePreview();
   const seq = ++cPreviewSeq;
   let r;
   try {
+    const body = formData ? {card: battleRenderCard()} : {};
     r = await fetch(`/api/projects/${enc(curProject)}/cards/${enc(curCard)}/preview`, {
-      method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
   } catch (e) {
     if (seq === cPreviewSeq) setPreviewError('main', '预览请求失败: ' + e);
     return;
@@ -794,6 +801,10 @@ async function cPreviewForm(withPortrait = true) {
   const inTutorial = typeof tutorialMode !== 'undefined' && tutorialMode;
   if (!formData || (!inTutorial && (!curProject || !curCard))) return;
   if (validateCardJS(formData).length) return;  // 表单校验未过：不刷预览（错误已在表单侧显示）
+  if (!inTutorial) {
+    ensureBattleState();
+    scheduleBattlePreview();
+  }
   if (withPortrait) cPreviewPortrait(true);  // 鼠标预览按独立通道跳过另一侧重渲
   const seq = ++cPreviewSeq;
   let r;
@@ -801,7 +812,7 @@ async function cPreviewForm(withPortrait = true) {
     // 普通路径走项目卡预览并自动合并单卡布局；教程仅以表单和全局布局渲染内置样卡。
     const url = inTutorial ? '/api/preview'
       : `/api/projects/${enc(curProject)}/cards/${enc(curCard)}/preview`;
-    const body = inTutorial ? await tutorialPreviewBody() : {card: formData};
+    const body = inTutorial ? await tutorialPreviewBody() : {card: battleRenderCard()};
     r = await fetch(url, {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(body)});
@@ -1820,7 +1831,7 @@ document.getElementById('export-ok').onclick = async () => {
     const inTutorial = typeof tutorialMode !== 'undefined' && tutorialMode;
     const url = inTutorial ? '/api/preview'
       : `/api/projects/${enc(curProject)}/cards/${enc(curCard)}/preview`;
-    const body = inTutorial ? await tutorialPreviewBody() : {card: formData};
+    const body = inTutorial ? await tutorialPreviewBody() : {card: battleRenderCard()};
     r = await fetch(url, {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(body)});

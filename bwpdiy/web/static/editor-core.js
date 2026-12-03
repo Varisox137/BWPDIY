@@ -108,15 +108,11 @@ async function parseErrorDetail(r) {
 
 // ================= 顶部 tab 导航 =================
 function showTab(name) {
-  const current = document.getElementById('tab-battle').classList.contains('active') ? 'battle'
-    : document.getElementById('tab-layout').classList.contains('active') ? 'layout' : 'cards';
-  if (current === 'battle' && name !== 'battle') leaveBattlePreview();
   document.querySelectorAll('.navtab').forEach(b =>
     b.classList.toggle('active', b.dataset.tab === name));
   document.querySelectorAll('.tabpage').forEach(p =>
     p.classList.toggle('active', p.id === `tab-${name}`));
   history.replaceState(null, '', `#${name}`);
-  if (name === 'battle') enterBattlePreview();
   if (name === 'layout') {
     captureLayoutSnapshot();  // 每次进入都尝试记录快照（dirty 时跳过，保住本轮编辑前的基准）
     layoutBoot();  // 布局 tab 懒初始化（首次进入才拉取样卡/渲染预览）
@@ -126,8 +122,7 @@ function showTab(name) {
 // 单卡布局模式下离开布局 tab：确认后退出单卡模式（布局调整丢弃，卡牌内容修改保留回卡牌库）
 async function tryShowTab(name) {
   if (typeof tutorialMode !== 'undefined' && tutorialMode) return false;
-  const cur = document.getElementById('tab-battle').classList.contains('active') ? 'battle'
-    : document.getElementById('tab-layout').classList.contains('active') ? 'layout' : 'cards';
+  const cur = document.getElementById('tab-layout').classList.contains('active') ? 'layout' : 'cards';
   if (name === cur) return;
   if (cardLayoutMode) {
     if ((singleDirty || cDirty) && !await sessionConfirm(
@@ -149,8 +144,8 @@ function updateLayoutNavtab() {
 }
 
 // ================= 顶栏扩展选项（localStorage 持久化） =================
-// 扩展功能（marker）：对局预览 + N 稀有度 + 式神等级 + 派系/内嵌派系样式；
-// 取消勾选只隐藏页面和控件，已写进卡牌/机制的数据不回退、渲染照常生效
+// 扩展功能（marker）：制作页临时状态 + N 稀有度 + 式神等级 + 派系/内嵌派系样式；
+// 取消勾选只隐藏控件，已写进卡牌/机制的数据不回退、渲染照常生效
 const EXT_KEY = 'bwpdiy_ext_options';
 const extOptions = {layout: false, marker: false};
 try { Object.assign(extOptions, JSON.parse(localStorage.getItem(EXT_KEY) || '{}')); } catch (e) {}
@@ -164,13 +159,10 @@ function applyExtOptions() {
     if (cardLayoutMode) exitCardLayout();  // 单卡布局模式随扩展关闭退出（布局调整丢弃）
     if (document.getElementById('tab-layout').classList.contains('active')) showTab('cards');
   }
-  // 对局预览整页由「扩展功能」控制；关闭时安全离开并清空临时预览状态
-  document.querySelector('.navtab[data-tab="battle"]').style.display = extOptions.marker ? '' : 'none';
-  if (!extOptions.marker && document.getElementById('tab-battle').classList.contains('active')) {
-    showTab('cards');
-  }
   if (formData) buildForm();  // 稀有度/等级/内嵌派系样式等下拉随扩展选项变化
   if (mechForm) buildMechForm();
+  resetBattleState();
+  scheduleCardPreview();
   cPreviewPortrait(true);  // 头像/幻境小图预览同步扩展功能与框开关显隐
 }
 document.getElementById('ext-layout').onchange = ev => {

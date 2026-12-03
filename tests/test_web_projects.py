@@ -568,7 +568,8 @@ def test_entity_preview_is_read_only(client, project, library_dir):
 def test_editor_page_at_root(client):
     r = client.get("/")
     assert r.status_code == 200 and "text/html" in r.headers["content-type"]
-    assert '>制作</button>' in r.text and '>对局预览</button>' in r.text and '>高级布局</button>' in r.text
+    assert '>制作</button>' in r.text and '>高级布局</button>' in r.text
+    assert '>对局预览</button>' not in r.text and 'id="b-panel"' in r.text
 
 
 def test_retired_layout_route_is_not_available(client):

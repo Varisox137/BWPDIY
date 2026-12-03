@@ -11,7 +11,6 @@
   <span class="brand">BWPDIY <span class="ver"></span> by <a href="https://github.com/Varisox137/BWPDIY" target="_blank" rel="noopener">Varisox137</a></span>
   <button id="app-shutdown">退出DIY工具</button>
   <button class="navtab active" data-tab="cards">制作</button>
-  <button class="navtab" data-tab="battle">对局预览</button>
   <button class="navtab" data-tab="layout">高级布局</button>
   <span id="ext-options">
     扩展选项：
@@ -75,30 +74,21 @@
     </div>
     <img id="c-preview" alt="">
     <div id="c-subpreviews">
+      <div id="c-entity-preview">
+        <img id="b-preview" alt="" style="display:none">
+        <button id="b-btn-export" type="button" disabled style="display:none">导出小卡</button>
+      </div>
       <img id="c-portrait" alt="" style="display:none">
     </div>
+    <div id="b-error"></div>
   </div>
   <div id="c-right">
     <div id="c-form">未选中卡牌</div>
-  </div>
-</div>
-
-<div id="tab-battle" class="tabpage">
-  <div id="b-left">
-    <h4>预览样式</h4>
-    <div id="b-styles"></div>
-  </div>
-  <div id="b-mid">
-    <div>
-      <button id="b-btn-refresh">强制刷新</button>
-      <button id="b-btn-export">导出</button>
-      <span id="b-status"></span>
-    </div>
-    <div id="b-error"></div>
-    <img id="b-preview" alt="">
-  </div>
-  <div id="b-right">
-    <div id="b-form">请先在卡牌库选择卡牌</div>
+    <details id="b-panel" style="display:none">
+      <summary>对局临时状态</summary>
+      <button id="b-btn-reset" type="button">重置临时状态</button>
+      <div id="b-form"></div>
+    </details>
   </div>
 </div>
 

@@ -46,16 +46,15 @@ body { margin: 0; font-family: sans-serif; height: 100vh; display: flex; flex-di
   #c-card-advanced > summary { cursor: pointer; color: #61563f; font-size: 12px; font-weight: bold; }
   #c-card-advanced[open] > summary { margin-bottom: 4px; }
 
-  /* ---- 对局预览 tab ---- */
-  #b-left { width: 130px; padding: 8px; overflow-y: auto; background: #f3efe8; box-sizing: border-box; }
-  #b-left h4 { font-size: 14px; margin: 4px 0 8px; }
-  #b-styles button { display: block; width: 100%; margin: 4px 0; padding: 6px; cursor: pointer; }
-  #b-styles button.active { background: #d9b96a; }
-  #b-mid { flex: 1; display: flex; flex-direction: column; align-items: center; background: #3a3a3a; padding-top: 8px; overflow-y: auto; }
-  #b-preview { margin: 10px 0; background: #222; max-width: 512px; max-height: 512px; }
-  #b-status { color: #ffd77a; margin-left: 8px; }
-  #b-error { color: #ff9a9a; font-size: 12px; max-width: 512px; white-space: pre-line; margin-top: 4px; }
-  #b-right { width: 300px; padding: 8px; overflow-y: auto; background: #f3efe8; box-sizing: border-box; }
+  /* ---- 制作页对局临时状态与小卡 ---- */
+  #c-entity-preview { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  #b-preview { margin: 0; background: #222; }
+  #c-entity-preview button { font-size: 12px; }
+  #b-error { color: #ff9a9a; font-size: 12px; max-width: 512px; white-space: pre-line; margin: 4px 0 8px; }
+  #b-panel { margin-top: 12px; border-top: 1px solid #c9c2b2; padding-top: 6px; }
+  #b-panel > summary { cursor: pointer; color: #61563f; font-size: 12px; font-weight: bold; }
+  #b-btn-reset { margin: 6px 0; font-size: 12px; }
+  #b-form h4 { margin: 10px 0 4px; font-size: 12px; color: #61563f; }
   #b-form label { display: block; font-size: 12px; margin-top: 8px; }
   #b-form input[type="number"] { width: 75px; }
   #b-form .inline { display: inline-block; margin-right: 10px; }

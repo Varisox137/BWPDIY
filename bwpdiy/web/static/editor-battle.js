@@ -1,9 +1,7 @@
-// ================= 独立对局预览 tab（全部状态临时，不写盘、不置脏） =================
-let battleStyle = null;
+// ================= 制作页对局临时状态（不写盘、不置脏） =================
 let battleCardState = null;
 let battleEntityState = null;
-let battleActive = false;
-let battleSession = 0;
+let battleOwner = null;
 let battlePreviewTimer = null;
 let battlePreviewSeq = 0;
 let battlePreviewAppliedSeq = 0;
@@ -14,6 +12,27 @@ function battleStyles(card) {
   if (!card) return [];
   if (card.type === '式神') return ['entity'];
   return card.type === '形态' || card.evolve === true ? ['card', 'entity'] : ['card'];
+}
+
+function battleEnabled() {
+  return !!(extOptions.marker && formData && curProject && curCard && !curMech &&
+    !(typeof tutorialMode !== 'undefined' && tutorialMode));
+}
+function battleOwnerKey() { return battleEnabled() ? `${curProject}\0${curCard}` : null; }
+
+function battleRenderCard() {
+  if (!formData || !extOptions.marker || !battleCardState) return formData;
+  const merged = {...formData};
+  const keys = ['level', 'level_color', 'burst', 'status', 'power_color', 'health_color',
+    'power+_color', 'shield+_color', 'health+_color', 'durability_color',
+    'combat_power_color', 'shield_color'];
+  for (const key of keys) {
+    if (!(key in battleCardState)) continue;
+    const value = battleCardState[key];
+    if (value === null && key !== 'status') delete merged[key];
+    else merged[key] = value;
+  }
+  return merged;
 }
 
 function makeEntityState(card) {
@@ -40,95 +59,69 @@ function makeEntityState(card) {
   return state;
 }
 
-function setBattleCardField(key, value) {
-  if (!battleCardState) return;
-  battleCardState[key] = value;
-  scheduleBattlePreview();
-}
-
-function setBattleEntityField(key, value) {
-  if (!battleEntityState) return;
-  battleEntityState[key] = value;
-  scheduleBattlePreview();
-}
-
-function enterBattlePreview() {
-  battleActive = true;
-  battleSession++;
-  battlePreviewSeq++;
-  battlePreviewAppliedSeq = battlePreviewSeq;
+function resetBattleState() {
+  const owner = battleOwnerKey();
+  battleOwner = owner;
   clearTimeout(battlePreviewTimer);
   battlePreviewTimer = null;
-  document.getElementById('b-error').textContent = '';
-  document.getElementById('b-status').textContent = '';
-  if (!formData || !curProject || !curCard || curMech) {
-    battleStyle = null;
+  battlePreviewSeq++;
+  battlePreviewAppliedSeq = battlePreviewSeq;
+  if (!owner) {
     battleCardState = null;
     battleEntityState = null;
-    document.getElementById('b-status').textContent = '请先在卡牌库选择卡牌';
-    buildBattleStyles();
-    buildBattleForm();
-    document.getElementById('b-btn-export').disabled = true;
-    return;
+  } else {
+    battleCardState = deepCopy(formData);
+    battleCardState.level = Number.isInteger(formData.level) && ENTITY_LEVELS.includes(formData.level)
+      ? formData.level : null;
+    battleCardState.level_color = LEVEL_COLOR_VALUES.has(formData.level_color)
+      ? formData.level_color : 'yellow';
+    battleCardState.burst = Number.isInteger(formData.burst) ? formData.burst : 0;
+    battleCardState.status = ['bless', 'eclipse', 'bond', 'curse', 'radiance', 'nightmare',
+      'eternal', 'endless', 'unused', 'multi_status', 'shown'].includes(formData.status)
+      ? formData.status : null;
+    battleEntityState = battleStyles(formData).includes('entity') ? makeEntityState(formData) : null;
   }
-  battleCardState = deepCopy(formData);
-  battleCardState.level = Number.isInteger(formData.level) && ENTITY_LEVELS.includes(formData.level)
-    ? formData.level : 1;
-  battleCardState.level_color = LEVEL_COLOR_VALUES.has(formData.level_color)
-    ? formData.level_color : 'yellow';
-  battleCardState.burst = Number.isInteger(formData.burst) ? formData.burst : 0;
-  battleCardState.status = ['bless', 'eclipse', 'bond', 'curse', 'radiance', 'nightmare',
-    'eternal', 'endless', 'unused', 'multi_status', 'shown'].includes(formData.status)
-    ? formData.status : null;
-  battleEntityState = battleStyles(formData).includes('entity') ? makeEntityState(formData) : null;
-  battleStyle = battleStyles(formData)[0];
-  document.getElementById('b-btn-export').disabled = false;
-  buildBattleStyles();
   buildBattleForm();
   scheduleBattlePreview();
 }
-
+function ensureBattleState() {
+  const owner = battleOwnerKey();
+  if (owner !== battleOwner || (owner && !battleCardState)) resetBattleState();
+  return !!owner;
+}
 function leaveBattlePreview() {
-  battleActive = false;
-  battleSession++;
+  battleOwner = null;
+  battleCardState = null;
+  battleEntityState = null;
   clearTimeout(battlePreviewTimer);
   battlePreviewTimer = null;
   battlePreviewSeq++;
   battlePreviewAppliedSeq = battlePreviewSeq;
-  battleStyle = null;
-  battleCardState = null;
-  battleEntityState = null;
-  battleExporting = false;
   const img = document.getElementById('b-preview');
+  img.style.display = 'none';
   img.removeAttribute('src');
   if (battlePreviewUrl) {
     URL.revokeObjectURL(battlePreviewUrl);
     battlePreviewUrl = null;
   }
   document.getElementById('b-error').textContent = '';
-  document.getElementById('b-status').textContent = '';
-  document.getElementById('b-btn-export').disabled = true;
+  const button = document.getElementById('b-btn-export');
+  button.disabled = true;
+  button.style.display = 'none';
+  buildBattleForm();
+  syncSubpreviews();
 }
 
-function buildBattleStyles() {
-  const div = document.getElementById('b-styles');
-  div.innerHTML = '';
-  for (const style of battleStyles(battleCardState)) {
-    const button = document.createElement('button');
-    button.textContent = style === 'card' ? '大卡' : '对局式神';
-    button.classList.toggle('active', battleStyle === style);
-    button.onclick = () => {
-      if (!battleActive || battleStyle === style) return;
-      battleStyle = style;
-      document.getElementById('b-error').textContent = '';
-      buildBattleStyles();
-      buildBattleForm();
-      scheduleBattlePreview();
-    };
-    div.appendChild(button);
-  }
+function setBattleCardField(key, value) {
+  if (!battleCardState) return;
+  battleCardState[key] = value;
+  scheduleCardPreview();
 }
-
+function setBattleEntityField(key, value) {
+  if (!battleEntityState) return;
+  battleEntityState[key] = value;
+  scheduleBattlePreview();
+}
 function battleSelectRow(div, label, options, value, set) {
   const row = document.createElement('label');
   row.textContent = label + ' ';
@@ -145,7 +138,6 @@ function battleSelectRow(div, label, options, value, set) {
   div.appendChild(row);
   return select;
 }
-
 function battleNumberRow(div, label, value, set, min = null, id = null, disabled = false,
                          max = 9999999999) {
   const row = document.createElement('label');
@@ -172,7 +164,6 @@ function battleNumberRow(div, label, value, set, min = null, id = null, disabled
   div.appendChild(row);
   return input;
 }
-
 function battleScaleRow(div) {
   const row = document.createElement('label');
   row.textContent = '对局缩放 ';
@@ -193,17 +184,12 @@ function battleScaleRow(div) {
   row.appendChild(input);
   div.appendChild(row);
 }
-
-function battleColorOptions() {
-  return STAT_VALUE_COLORS.map(([value, text]) => [value, text]);
-}
-
+function battleColorOptions() { return STAT_VALUE_COLORS.map(([value, text]) => [value, text]); }
 function battleColorField(style, field, value) {
   const color = value === 'white' ? null : value;
   if (style === 'card') setBattleCardField(field, color);
   else setBattleEntityField(field, color);
 }
-
 function battleCheckbox(div, label, checked, set, disabled = false) {
   const row = document.createElement('label');
   row.className = 'inline';
@@ -217,14 +203,12 @@ function battleCheckbox(div, label, checked, set, disabled = false) {
   div.appendChild(row);
   return input;
 }
-
 function battleCounterMode() {
   if (!battleEntityState) return 'none';
   if (battleEntityState.energy !== null) return 'energy';
   if (battleEntityState.countdown !== null) return 'countdown';
   return 'none';
 }
-
 function setBattleCounterMode(mode) {
   if (!battleEntityState) return;
   if (mode === 'energy') {
@@ -242,14 +226,12 @@ function setBattleCounterMode(mode) {
   buildBattleForm();
   scheduleBattlePreview();
 }
-
 function setBattleDefeated(enabled) {
   if (!battleEntityState) return;
   battleEntityState.defeated_countdown = enabled ? 3 : null;
   buildBattleForm();
   scheduleBattlePreview();
 }
-
 function setBattlePermanent(permanent) {
   if (!battleEntityState || battleEntityState.defeated_countdown === null) return;
   battleEntityState.defeated_countdown = permanent ? 'infinity' : 3;
@@ -259,33 +241,45 @@ function setBattlePermanent(permanent) {
 
 function buildBattleForm() {
   const div = document.getElementById('b-form');
+  const panel = document.getElementById('b-panel');
   div.innerHTML = '';
-  if (!battleStyle || !battleCardState) {
-    div.textContent = '请先在卡牌库选择卡牌';
+  if (!battleEnabled() || !battleCardState) {
+    panel.style.display = 'none';
     return;
   }
-  const state = battleStyle === 'card' ? battleCardState : battleEntityState;
-  const setField = battleStyle === 'card' ? setBattleCardField : setBattleEntityField;
-  battleSelectRow(div, '等级', ENTITY_LEVELS.map(v => [String(v), String(v)]), String(state.level),
-    value => setField('level', parseInt(value, 10)));
-  battleSelectRow(div, '勾玉颜色', LEVEL_COLORS, state.level_color,
-    value => setField('level_color', value));
-  if (battleStyle === 'card') {
-    if (EVOLVE_TYPES.has(state.type)) battleNumberRow(
-      div, '爆能', state.burst, value => setBattleCardField('burst', value),
-      -9999999999, null, false, 0);
-    battleSelectRow(div, '特殊状态', [['', '无'], ['bless', '加护'], ['eclipse', '蚀印'],
-      ['bond', '缘结'], ['curse', '诅咒'], ['radiance', '天晖'], ['nightmare', '梦魇'],
-      ['eternal', '无始无终'], ['endless', '无穷无尽'], ['unused', '未使用'],
-      ['multi_status', '多状态'], ['shown', '已展示']], state.status || '',
-      value => setBattleCardField('status', value || null));
-    for (const field of STATS_BY_TYPE[state.type] || []) {
-      const key = `${field}_color`;
-      battleSelectRow(div, `${STAT_MATRIX[state.type][field]}颜色`, battleColorOptions(),
-        state[key] || 'white', value => battleColorField('card', key, value));
-    }
-    return;
+  panel.style.display = 'block';
+  const heading = text => {
+    const h = document.createElement('h4');
+    h.textContent = text;
+    div.appendChild(h);
+  };
+  heading('大卡临时状态');
+  const card = battleCardState;
+  battleSelectRow(div, '等级', ENTITY_LEVELS.map(v => [String(v), String(v)]),
+    String(card.level ?? 0), value => setBattleCardField(
+      'level', value === '0' ? null : parseInt(value, 10)));
+  battleSelectRow(div, '勾玉颜色', LEVEL_COLORS, card.level_color,
+    value => setBattleCardField('level_color', value));
+  if (EVOLVE_TYPES.has(card.type)) battleNumberRow(
+    div, '爆能', card.burst, value => setBattleCardField('burst', value),
+    -9999999999, null, false, 0);
+  battleSelectRow(div, '特殊状态', [['', '无'], ['bless', '加护'], ['eclipse', '蚀印'],
+    ['bond', '缘结'], ['curse', '诅咒'], ['radiance', '天晖'], ['nightmare', '梦魇'],
+    ['eternal', '无始无终'], ['endless', '无穷无尽'], ['unused', '未使用'],
+    ['multi_status', '多状态'], ['shown', '已展示']], card.status || '',
+    value => setBattleCardField('status', value || null));
+  for (const field of STATS_BY_TYPE[card.type] || []) {
+    const key = `${field}_color`;
+    battleSelectRow(div, `${STAT_MATRIX[card.type][field]}颜色`, battleColorOptions(),
+      card[key] || 'white', value => battleColorField('card', key, value));
   }
+  if (!battleEntityState) return;
+  heading('对局小卡临时状态');
+  const state = battleEntityState;
+  battleSelectRow(div, '小卡等级', ENTITY_LEVELS.map(v => [String(v), String(v)]), String(state.level),
+    value => setBattleEntityField('level', parseInt(value, 10)));
+  battleSelectRow(div, '小卡勾玉颜色', LEVEL_COLORS, state.level_color,
+    value => setBattleEntityField('level_color', value));
   battleSelectRow(div, '边框', FRAME_VARIANTS, state.frame_variant,
     value => setBattleEntityField('frame_variant', value));
   battleScaleRow(div);
@@ -317,14 +311,26 @@ function buildBattleForm() {
 }
 
 function scheduleBattlePreview() {
-  if (!battleActive) return;
   clearTimeout(battlePreviewTimer);
+  battlePreviewTimer = null;
+  if (!battleEnabled() || !battleEntityState) {
+    battlePreviewSeq++;
+    const img = document.getElementById('b-preview');
+    img.style.display = 'none';
+    const button = document.getElementById('b-btn-export');
+    button.disabled = true;
+    button.style.display = 'none';
+    syncSubpreviews();
+    return;
+  }
+  const button = document.getElementById('b-btn-export');
+  button.disabled = false;
+  button.style.display = '';
   battlePreviewTimer = setTimeout(() => {
     battlePreviewTimer = null;
     return battlePreview();
   }, 300);
 }
-
 function battleRequest(style, project, stem, card, state) {
   if (style === 'entity') {
     return fetch('/api/entity-preview', {
@@ -339,51 +345,49 @@ function battleRequest(style, project, stem, card, state) {
     body: JSON.stringify({card: renderCard}),
   });
 }
-
-async function handleBattlePreviewResponse(r, seq, session) {
-  if (!battleActive || session !== battleSession || seq <= battlePreviewAppliedSeq) return;
+async function handleBattlePreviewResponse(r, seq, owner) {
+  if (owner !== battleOwner || !battleEnabled() || seq <= battlePreviewAppliedSeq) return;
   if (!r.ok) {
     const detail = await parseErrorDetail(r);
-    if (!battleActive || session !== battleSession || seq <= battlePreviewAppliedSeq) return;
+    if (owner !== battleOwner || !battleEnabled() || seq <= battlePreviewAppliedSeq) return;
     battlePreviewAppliedSeq = seq;
-    document.getElementById('b-error').textContent = '预览失败：' + detail.join('\n');
+    document.getElementById('b-error').textContent = '小卡预览失败：' + detail.join('\n');
     return;
   }
   const blob = await r.blob();
-  if (!battleActive || session !== battleSession || seq <= battlePreviewAppliedSeq) return;
+  if (owner !== battleOwner || !battleEnabled() || seq <= battlePreviewAppliedSeq) return;
   battlePreviewAppliedSeq = seq;
   const url = URL.createObjectURL(blob);
   const previous = battlePreviewUrl;
   battlePreviewUrl = url;
-  document.getElementById('b-preview').src = url;
+  const img = document.getElementById('b-preview');
+  img.src = url;
+  img.style.display = 'block';
   document.getElementById('b-error').textContent = '';
+  syncSubpreviews();
   if (previous) URL.revokeObjectURL(previous);
 }
-
 async function battlePreview() {
-  if (!battleActive || !battleStyle || !battleCardState) return;
+  if (!battleEnabled() || !battleEntityState) return;
   const seq = ++battlePreviewSeq;
-  const session = battleSession;
-  const style = battleStyle;
+  const owner = battleOwner;
   let response;
   try {
-    response = await battleRequest(style, curProject, curCard,
-      deepCopy(battleCardState), deepCopy(battleEntityState));
+    response = await battleRequest('entity', curProject, curCard,
+      deepCopy(formData), deepCopy(battleEntityState));
   } catch (e) {
-    if (battleActive && session === battleSession && seq > battlePreviewAppliedSeq) {
+    if (owner === battleOwner && battleEnabled() && seq > battlePreviewAppliedSeq) {
       battlePreviewAppliedSeq = seq;
-      document.getElementById('b-error').textContent = '预览请求失败: ' + e;
+      document.getElementById('b-error').textContent = '小卡预览请求失败: ' + e;
     }
     return;
   }
-  await handleBattlePreviewResponse(response, seq, session);
+  await handleBattlePreviewResponse(response, seq, owner);
 }
-
 async function exportBattlePreview() {
-  if (!battleActive || battleExporting || !battleStyle || !battleCardState) return false;
-  const style = battleStyle;
-  const session = battleSession;
-  const card = deepCopy(battleCardState);
+  if (!battleEnabled() || battleExporting || !battleEntityState) return false;
+  const owner = battleOwner;
+  const card = deepCopy(formData);
   const state = deepCopy(battleEntityState);
   const base = String(card.name || curCard).replace(/[<>:"/\\|?*]/g, '').trim() || 'card';
   const button = document.getElementById('b-btn-export');
@@ -392,35 +396,32 @@ async function exportBattlePreview() {
   button.disabled = true;
   error.textContent = '';
   try {
-    const response = await battleRequest(style, curProject, curCard, card, state);
+    const response = await battleRequest('entity', curProject, curCard, card, state);
     if (!response.ok) {
       const detail = await parseErrorDetail(response);
-      if (battleActive && session === battleSession && style === battleStyle) {
-        error.textContent = '导出失败：' + detail.join('\n');
-      }
+      if (owner === battleOwner && battleEnabled()) error.textContent = '导出失败：' + detail.join('\n');
       return false;
     }
     const blob = await response.blob();
-    if (!battleActive || session !== battleSession || style !== battleStyle) return false;
+    if (owner !== battleOwner || !battleEnabled()) return false;
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = base + (style === 'entity' ? '_对局' : '') + '.png';
+    link.download = base + '_对局.png';
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
     return true;
   } catch (e) {
-    if (battleActive && session === battleSession && style === battleStyle) {
-      error.textContent = '导出请求失败: ' + e;
-    }
+    if (owner === battleOwner && battleEnabled()) error.textContent = '导出请求失败: ' + e;
     return false;
   } finally {
-    if (battleActive && session === battleSession) {
-      battleExporting = false;
-      button.disabled = false;
-    }
+    battleExporting = false;
+    if (owner === battleOwner && battleEnabled()) button.disabled = false;
   }
 }
 
-document.getElementById('b-btn-refresh').onclick = battlePreview;
 document.getElementById('b-btn-export').onclick = exportBattlePreview;
+document.getElementById('b-btn-reset').onclick = () => {
+  resetBattleState();
+  scheduleCardPreview();
+};

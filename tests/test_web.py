@@ -650,6 +650,9 @@ function rarityOptions() {{ return ['R']; }}
 function selRowC(div, label, opts, val, set) {{ labels.push({{label, val, set}}); }}
 function showFormErrors() {{}}
 function validateCardJS() {{ return []; }}
+function ensureBattleState() {{}}
+function scheduleBattlePreview() {{}}
+function battleRenderCard() {{ return formData; }}
 function validateMechJS() {{ return []; }}
 function afterEdit() {{}}
 function afterMechEdit() {{}}
@@ -762,6 +765,9 @@ function rarityOptions() {{ return ['R']; }}
 function selRowC() {{}}
 function showFormErrors() {{}}
 function validateCardJS() {{ return []; }}
+function ensureBattleState() {{}}
+function scheduleBattlePreview() {{}}
+function battleRenderCard() {{ return formData; }}
 function afterEdit(rebuild) {{ if (rebuild) events.push('rebuild'); }}
 function undoAll() {{}}
 function undoLast() {{}}
@@ -831,6 +837,8 @@ function showTab() {{}}
 function exitCardLayout() {{}}
 function buildForm() {{ cardBuilds++; }}
 function buildMechForm() {{ mechBuilds++; }}
+function resetBattleState() {{}}
+function scheduleCardPreview() {{}}
 function cPreviewPortrait() {{}}
 {apply}
 applyExtOptions();
@@ -1249,6 +1257,9 @@ function askBusy() {{ return false; }}
 function storageBusy() {{ return false; }}
 function guiDebug() {{}}
 function validateCardJS() {{ return []; }}
+function ensureBattleState() {{}}
+function scheduleBattlePreview() {{}}
+function battleRenderCard() {{ return formData; }}
 async function confirmFallbackNaming() {{ return true; }}
 function deepCopy(value) {{ return JSON.parse(JSON.stringify(value)); }}
 function enc(value) {{ return value; }}
@@ -2583,6 +2594,8 @@ def test_portrait_subpreview_visibility_without_entity(tmp_path):
     driver = f"""
 const assert = require('node:assert');
 const cSubpreviews = {{style: {{display: 'none'}}}};
+const entityPreview = {{style: {{display: 'none'}}}};
+const document = {{getElementById: () => entityPreview}};
 const cPortraitImg = {{style: {{display: 'none'}}, removeAttribute() {{}}}};
 const extOptions = {{marker: false}};
 let formData = {{type: '式神'}};
@@ -2809,6 +2822,9 @@ const document = {{getElementById: () => null}};
 function noteEdit() {{ notes++; }}
 function showFormErrors() {{}}
 function validateCardJS() {{ return []; }}
+function ensureBattleState() {{}}
+function scheduleBattlePreview() {{}}
+function battleRenderCard() {{ return formData; }}
 function cPreviewForm(withPortrait) {{
   previews.push({{channel: 'art', x: formData.artwork.images[0].offset_x, withPortrait}});
 }}
@@ -2914,6 +2930,9 @@ const document = {{getElementById: () => null}};
 function noteEdit() {{}}
 function showFormErrors() {{}}
 function validateCardJS() {{ return []; }}
+function ensureBattleState() {{}}
+function scheduleBattlePreview() {{}}
+function battleRenderCard() {{ return formData; }}
 function cPreviewForm(withPortrait) {{ previews.push(['art', withPortrait]); }}
 function cPreviewPortrait(withForm) {{ previews.push(['portrait', withForm]); }}
 let nextFrame = 0;
@@ -2985,6 +3004,9 @@ const document = {{getElementById: () => null}};
 function noteEdit() {{}}
 function showFormErrors() {{}}
 function validateCardJS() {{ return []; }}
+function ensureBattleState() {{}}
+function scheduleBattlePreview() {{}}
+function battleRenderCard() {{ return formData; }}
 function cPreviewForm() {{ previews.push('art'); }}
 function cPreviewPortrait() {{ previews.push('portrait'); }}
 let nextTimer = 0, nextFrame = 0;
@@ -3036,6 +3058,9 @@ async function runTimer(id) {{
 }}
 function enc(value) {{ return value; }}
 function validateCardJS() {{ return []; }}
+function ensureBattleState() {{}}
+function scheduleBattlePreview() {{}}
+function battleRenderCard() {{ return formData; }}
 function cPreviewPortrait() {{ portraits++; }}
 async function cHandlePreviewResponse() {{ handled++; }}
 async function fetch() {{ return {{ok: true}}; }}
@@ -3082,6 +3107,7 @@ function listErr() {{}}
 function enc(value) {{ return value; }}
 function deepCopy(value) {{ return JSON.parse(JSON.stringify(value)); }}
 function resetUndo() {{}}
+function leaveBattlePreview() {{}}
 function syncCardFrameButtons() {{}}
 function buildForm() {{ builds++; }}
 function cPreviewProject() {{ previews++; }}
@@ -3152,6 +3178,7 @@ function deepCopy(value) {{ return JSON.parse(JSON.stringify(value)); }}
 function clearTimeout() {{}}
 function cancelAnimationFrame() {{}}
 function resetUndo() {{}}
+function leaveBattlePreview() {{}}
 function syncCardFrameButtons() {{}}
 function buildForm() {{ builds++; }}
 function cPreviewProject() {{ previews++; }}
@@ -3207,6 +3234,7 @@ const document = {{getElementById: () => ({{textContent: ''}})}};
 const URL = {{revokeObjectURL() {{}}}};
 function clearTimeout() {{}}
 function resetUndo() {{}}
+function leaveBattlePreview() {{}}
 function syncCardFrameButtons() {{}}
 const previews = [];
 function cPreviewForm() {{ previews.push('art'); }}
@@ -3273,6 +3301,7 @@ function clearTimeout() {{}}
 function syncSubpreviews() {{}}
 function enc(value) {{ return value; }}
 function resetUndo() {{}}
+function leaveBattlePreview() {{}}
 function syncCardFrameButtons() {{}}
 const document = {{getElementById: () => ({{textContent: ''}})}};
 let portraitRequests = 0;
@@ -3308,7 +3337,8 @@ def test_select_card_and_clear_cancel_main_and_portrait_channels(tmp_path):
 const assert = require('node:assert');
 let curCard = 'old', curProject = '项目', curMech = null, formData = {{name: '旧'}};
 let cardData = null, cDirty = true, mainShiki = null, neutralMode = false, selectSeq = 0;
-let cards = {{shikigami: [], cards: []}};
+const extOptions = {{marker: true}};
+    let cards = {{shikigami: [], cards: []}};
 const cStatusEl = {{textContent: ''}}, cErrorEl = {{textContent: ''}};
 const removed = [];
 const cPreviewImg = {{removeAttribute() {{ removed.push('main'); }}}};
@@ -3333,6 +3363,7 @@ function rememberMechContext() {{}}
 function listErr() {{}}
 function deepCopy(value) {{ return JSON.parse(JSON.stringify(value)); }}
 function resetUndo() {{}}
+function leaveBattlePreview() {{}}
 function syncCardFrameButtons() {{}}
 function buildForm() {{}}
 function cPreviewProject() {{}}
@@ -3405,7 +3436,8 @@ const EVOLVE_TYPES = new Set(['战斗', '法术', '形态', '幻境']);
 const STATS_BY_TYPE = {{'形态': ['power', 'health']}};
 const STAT_MATRIX = {{'形态': {{power: '力量', health: '生命'}}}};
 const STAT_VALUE_COLORS = [['white', '白'], ['red', '红']];
-let battleStyle = 'entity', battleCardState = {{type: '形态'}};
+function battleEnabled() {{ return true; }}
+let battleCardState = {{type: '形态'}};
 let battleEntityState = {{level: 2, level_color: 'yellow', frame_variant: 'norm', power: 3, health: 4,
   combat_power: 0, shield: 0, art_scale: 1, energy: null, countdown: null,
   defeated_countdown: null, power_color: null, health_color: null,
@@ -3485,6 +3517,36 @@ def test_preview_duo_frame_override_empty_slots(client):
 
 
 @pytest.mark.skipif(NODE is None, reason="node 不可用")
+def test_integrated_preview_has_no_battle_tab(client):
+    html = client.get('/').text
+    assert 'data-tab="battle"' not in html
+    assert 'id="tab-battle"' not in html
+    assert 'id="b-panel"' in html
+    assert 'id="b-btn-reset"' in html
+
+
+@pytest.mark.skipif(NODE is None, reason="node 不可用")
+def test_battle_render_card_merges_only_temporary_fields(tmp_path):
+    function = _extract_js(_script(), "function battleRenderCard()")
+    driver = f"""
+const assert = require('node:assert');
+let formData = {{type: '战斗', name: '新名字', level: 2, power_color: 'red'}};
+let battleCardState = {{...formData, name: '旧名字', level: 3,
+  burst: -2, power_color: null}};
+let extOptions = {{marker: true}};
+let cDirty = false;
+{function}
+assert.deepStrictEqual(battleRenderCard(), {{type: '战斗', name: '新名字',
+  level: 3, burst: -2}});
+assert.strictEqual(cDirty, false);
+extOptions.marker = false;
+assert.strictEqual(battleRenderCard(), formData);
+console.log('OK');
+"""
+    _run_node(tmp_path, driver)
+
+
+@pytest.mark.skipif(NODE is None, reason="node 不可用")
 def test_battle_styles_follow_card_type(tmp_path):
     styles = _extract_js(_script(), "function battleStyles(card)")
     driver = f"""
@@ -3509,7 +3571,9 @@ def test_battle_entry_rebuilds_temporary_state_without_dirtying(tmp_path):
         "function makeEntityState(card)",
         "function setBattleCardField(key, value)",
         "function setBattleEntityField(key, value)",
-        "function enterBattlePreview()",
+        "function battleEnabled()",
+        "function battleOwnerKey()",
+        "function resetBattleState()",
         "function leaveBattlePreview()",
     ))
     driver = f"""
@@ -3518,30 +3582,32 @@ const ENTITY_LEVELS = [0, 1, 2, 3];
 const LEVEL_COLOR_VALUES = new Set(['yellow', 'cyan']);
 const FRAME_VARIANT_VALUES = new Set(['norm', 'blue', 'black', 'red']);
 const STAT_VALUE_COLOR_VALUES = new Set(['red', 'green', 'purple']);
-let cards = {{shikigami: [], cards: []}};
+const extOptions = {{marker: true}};
+    let cards = {{shikigami: [], cards: []}};
 let curProject = '项目', curCard = '形态-stem', curMech = null;
 let formData = {{type: '形态', name: '烈', level: 2, level_color: 'cyan',
                 power: 3, health: 4, power_color: 'green'}};
 let cDirty = true, mDirty = true;
-let battleStyle = null, battleCardState = null, battleEntityState = null;
-let battleActive = false, battleSession = 0, battlePreviewTimer = null;
+let battleOwner = null, battleCardState = null, battleEntityState = null;
+let battlePreviewTimer = null;
 let battlePreviewSeq = 0, battlePreviewAppliedSeq = 0, battlePreviewUrl = null;
 let scheduled = 0;
 const elements = {{
   'b-status': {{textContent: ''}}, 'b-error': {{textContent: ''}},
-  'b-preview': {{src: 'blob:old', removeAttribute() {{ this.src = ''; }}}},
-  'b-btn-export': {{disabled: false}},
+  'b-preview': {{src: 'blob:old', style: {{}}, removeAttribute() {{ this.src = ''; }}}},
+  'b-btn-export': {{disabled: false, style: {{}}}},
 }};
 const document = {{getElementById: id => elements[id]}};
 const URL = {{revokeObjectURL() {{}}}};
 function deepCopy(value) {{ return JSON.parse(JSON.stringify(value)); }}
-function buildBattleStyles() {{}}
+function syncSubpreviews() {{}}
+function scheduleCardPreview() {{ scheduled++; }}
 function buildBattleForm() {{}}
 function clearTimeout() {{}}
 function scheduleBattlePreview() {{ scheduled++; }}
 {functions}
-enterBattlePreview();
-assert.strictEqual(battleStyle, 'card');
+resetBattleState();
+assert(battleOwner.includes('形态-stem'));
 assert.strictEqual(battleCardState.burst, 0);
 assert.strictEqual(battleCardState.status, null);
 assert.strictEqual(battleCardState.power_color, 'green');
@@ -3560,18 +3626,18 @@ assert.strictEqual(cDirty, true);
 assert.strictEqual(mDirty, true);
 assert.strictEqual(scheduled, 4);
 leaveBattlePreview();
-assert.strictEqual(battleActive, false);
+assert.strictEqual(battleOwner, null);
 assert.strictEqual(elements['b-preview'].src, '');
 formData.name = '未保存的新名字';
-enterBattlePreview();
+resetBattleState();
 assert.strictEqual(battleCardState.name, '未保存的新名字');
 assert.strictEqual(battleCardState.burst, 0);
 assert.strictEqual(battleEntityState.power, 3);
 assert.strictEqual(curCard, '形态-stem');
 assert.strictEqual(cDirty, true && mDirty, true);
 curMech = '机制'; formData = null;
-enterBattlePreview();
-assert(elements['b-status'].textContent.includes('请先'));
+resetBattleState();
+assert.strictEqual(battleCardState, null);
 console.log('OK');
 """
     _run_node(tmp_path, driver)
@@ -3593,7 +3659,9 @@ const assert = require('node:assert');
 const ENTITY_LEVELS = [0, 1, 2, 3], LEVEL_COLORS = [['yellow', '黄']];
 const EVOLVE_TYPES = new Set(['战斗', '法术', '形态', '幻境']);
 const STATS_BY_TYPE = {{'战斗': []}}, STAT_MATRIX = {{'战斗': {{}}}};
-let battleStyle = 'card', battleEntityState = null, scheduled = 0;
+function battleEnabled() {{ return true; }}
+function scheduleCardPreview() {{ scheduled++; }}
+let battleEntityState = null, scheduled = 0;
 let battleCardState = {{type: '战斗', name: '测试', level: 1, level_color: 'yellow',
   burst: 0, status: null}};
 function scheduleBattlePreview() {{ scheduled++; }}
@@ -3647,20 +3715,25 @@ def test_battle_slow_response_export_and_leave_are_safe(tmp_path):
     script = _script()
     functions = "\n".join(_extract_js(script, decl) for decl in (
         "function battleRequest(style, project, stem, card, state)",
-        "async function handleBattlePreviewResponse(r, seq, session)",
+        "async function handleBattlePreviewResponse(r, seq, owner)",
         "async function exportBattlePreview()",
         "function leaveBattlePreview()",
     ))
     driver = f"""
 const assert = require('node:assert');
-let battleActive = true, battleSession = 4, battleStyle = 'entity';
+let battleOwner = 4;
+function battleEnabled() {{ return true; }}
+function buildBattleForm() {{}}
+function syncSubpreviews() {{}}
 let battlePreviewTimer = null, battlePreviewSeq = 2, battlePreviewAppliedSeq = 0;
+let battleExporting = false;
 let battlePreviewUrl = 'blob:old';
 let battleCardState = {{type: '形态', name: '烈:/山?'}};
+let formData = battleCardState;
 let battleEntityState = {{power: 3}};
 let curProject = '项目', curCard = 'stem';
-const image = {{src: 'blob:old', removeAttribute() {{ this.src = ''; }}}};
-const status = {{textContent: ''}}, error = {{textContent: ''}}, button = {{disabled: false}};
+const image = {{src: 'blob:old', style: {{}}, removeAttribute() {{ this.src = ''; }}}};
+const status = {{textContent: ''}}, error = {{textContent: ''}}, button = {{disabled: false, style: {{}}}};
 const document = {{getElementById: id => ({{
   'b-preview': image, 'b-status': status, 'b-error': error, 'b-btn-export': button,
 }})[id], createElement: () => ({{click() {{ downloads.push({{href: this.href,
@@ -3688,7 +3761,7 @@ async function fetch(url, options) {{
   assert.strictEqual(image.src, '');
   assert.deepStrictEqual(created, []);
 
-  battleActive = true; battleSession = 5; battleStyle = 'entity';
+  battleOwner = 5;
   battleCardState = {{type: '形态', name: '烈:/山?'}};
   battleEntityState = {{power: 3}};
   battlePreviewAppliedSeq = 0;
@@ -3715,12 +3788,14 @@ async function fetch(url, options) {{
 @pytest.mark.skipif(NODE is None, reason="node 不可用")
 def test_battle_same_session_out_of_order_success_keeps_newest(tmp_path):
     script = _script()
-    handler = _extract_js(script, "async function handleBattlePreviewResponse(r, seq, session)")
+    handler = _extract_js(script, "async function handleBattlePreviewResponse(r, seq, owner)")
     driver = f"""
 const assert = require('node:assert');
-let battleActive = true, battleSession = 7;
+let battleOwner = 7;
+function battleEnabled() {{ return true; }}
+function syncSubpreviews() {{}}
 let battlePreviewAppliedSeq = 0, battlePreviewUrl = 'blob:old';
-const image = {{src: 'blob:old'}}, error = {{textContent: ''}};
+const image = {{src: 'blob:old', style: {{}}}}, error = {{textContent: ''}};
 const document = {{getElementById: id => id === 'b-preview' ? image : error}};
 const created = [], revoked = [];
 const URL = {{createObjectURL: blob => {{ created.push(blob.png); return 'blob:' + blob.png; }},
@@ -3751,65 +3826,35 @@ function slowSuccess(png) {{
 
 
 @pytest.mark.skipif(NODE is None, reason="node 不可用")
-def test_battle_navigation_integrates_hash_entry_guards_and_return(tmp_path):
+def test_navigation_has_only_cards_and_layout(tmp_path):
     script = _script()
     functions = "\n".join(_extract_js(script, decl) for decl in (
-        "function battleStyles(card)",
-        "function makeEntityState(card)",
-        "function enterBattlePreview()",
-        "function leaveBattlePreview()",
-        "function showTab(name)",
-        "async function tryShowTab(name)",
-    ))
+        "function showTab(name)", "async function tryShowTab(name)"))
     main = (EDITOR_HTML.parent / "editor-main.js").read_text(encoding="utf-8")
     startup = "\n".join(line for line in main.splitlines()
                         if line.startswith("if (location.hash"))
-    assert startup.count("showTab") == 2
+    assert startup.count("showTab") == 1 and "battle" not in startup
     driver = f"""
 const assert = require('node:assert');
-const ENTITY_LEVELS = [0, 1, 2, 3];
-const LEVEL_COLOR_VALUES = new Set(['yellow', 'cyan']);
-const FRAME_VARIANT_VALUES = new Set(['norm', 'blue', 'black', 'red']);
-const STAT_VALUE_COLOR_VALUES = new Set(['red', 'green', 'purple']);
 function classList(active = false) {{
   const values = new Set(active ? ['active'] : []);
   return {{contains: name => values.has(name),
     toggle: (name, on) => {{ if (on) values.add(name); else values.delete(name); }}}};
 }}
-const navtabs = ['cards', 'battle', 'layout'].map(tab =>
+const navtabs = ['cards', 'layout'].map(tab =>
   ({{dataset: {{tab}}, classList: classList(tab === 'cards')}}));
-const pages = Object.fromEntries(['cards', 'battle', 'layout'].map(tab =>
+const pages = Object.fromEntries(['cards', 'layout'].map(tab =>
   ['tab-' + tab, {{id: 'tab-' + tab, classList: classList(tab === 'cards')}}]));
-const elements = {{...pages,
-  'b-status': {{textContent: ''}}, 'b-error': {{textContent: ''}},
-  'b-preview': {{src: '', removeAttribute() {{ this.src = ''; }}}},
-  'b-btn-export': {{disabled: true}},
-}};
 const document = {{
-  getElementById: id => elements[id],
+  getElementById: id => pages[id],
   querySelectorAll: selector => selector === '.navtab' ? navtabs
     : (selector === '.tabpage' ? Object.values(pages) : []),
 }};
 const location = {{hash: '#battle'}};
 const history = {{replaceState: (a, b, hash) => {{ location.hash = hash; }}}};
-const extOptions = {{layout: false, marker: true}};
-const URL = {{revokeObjectURL() {{}}}};
-let cards = {{shikigami: [], cards: []}};
-let curProject = '项目', curCard = '形态-stem', curMech = null;
-let formData = {{type: '形态', name: '未保存形态', level: 2, level_color: 'cyan',
-                power: 3, health: 4}};
 let cDirty = true, mDirty = false, dirty = false, singleDirty = false;
-let cardLayoutMode = null;
-let battleStyle = null, battleCardState = null, battleEntityState = null;
-let battleActive = false, battleSession = 0, battlePreviewTimer = null;
-let battlePreviewSeq = 0, battlePreviewAppliedSeq = 0, battlePreviewUrl = null;
-let battleExporting = false, scheduled = 0, allowLeave = false;
+let cardLayoutMode = null, allowLeave = false;
 const prompts = [];
-function deepCopy(value) {{ return JSON.parse(JSON.stringify(value)); }}
-function clearTimeout() {{}}
-function buildBattleStyles() {{}}
-function buildBattleForm() {{}}
-function scheduleBattlePreview() {{ scheduled++; }}
 function captureLayoutSnapshot() {{}}
 function layoutBoot() {{}}
 function buildForm() {{}}
@@ -3819,66 +3864,45 @@ async function sessionConfirm(message) {{ prompts.push(message); return allowLea
 {functions}
 {startup}
 (async () => {{
-  assert.strictEqual(battleActive, true);
-  assert.strictEqual(battleCardState.name, '未保存形态');
-  assert.notStrictEqual(battleCardState, formData);
-  const originalForm = formData;
-  await tryShowTab('cards');
-  assert.strictEqual(battleActive, false);
-  assert.strictEqual(formData, originalForm);
-  assert.strictEqual(formData.name, '未保存形态');
-  assert.strictEqual(curCard, '形态-stem');
-  assert.strictEqual(cDirty, true);
-
-  curMech = '共享机制'; formData = null; mDirty = true;
-  await tryShowTab('battle');
-  assert.strictEqual(battleActive, false);
+  assert.strictEqual(location.hash, '#battle');
+  await tryShowTab('layout');
+  assert.strictEqual(pages['tab-cards'].classList.contains('active'), true);
   assert.strictEqual(prompts.length, 1);
-  assert(prompts[0].includes('卡牌/机制'));
   allowLeave = true;
-  await tryShowTab('battle');
-  assert.strictEqual(battleActive, true);
-  assert(elements['b-status'].textContent.includes('请先'));
-  await tryShowTab('cards');
-
-  showTab('layout');
+  await tryShowTab('layout');
+  assert.strictEqual(pages['tab-layout'].classList.contains('active'), true);
   dirty = true; allowLeave = false;
-  await tryShowTab('battle');
-  assert.strictEqual(battleActive, false);
+  await tryShowTab('cards');
   assert.strictEqual(pages['tab-layout'].classList.contains('active'), true);
   assert.strictEqual(prompts.length, 3);
   assert(prompts[2].includes('布局'));
   allowLeave = true;
-  await tryShowTab('battle');
-  assert.strictEqual(battleActive, true);
-  assert.strictEqual(pages['tab-battle'].classList.contains('active'), true);
-  assert.strictEqual(curCard, '形态-stem');
-  assert.strictEqual(cDirty, true && mDirty, true);
+  await tryShowTab('cards');
+  assert.strictEqual(pages['tab-cards'].classList.contains('active'), true);
   console.log('OK');
 }})().catch(e => {{ console.error(e); process.exit(1); }});
 """
     _run_node(tmp_path, driver)
 
-
 @pytest.mark.skipif(NODE is None, reason="node 不可用")
-def test_battle_card_level_zero_is_omitted_for_preview_and_export(tmp_path):
-    """大卡等级 0 在渲染副本中删 level；小卡 state.level=0 仍原样提交。"""
+def test_integrated_entity_preview_export_and_card_level_zero(tmp_path):
     script = _script()
     functions = "\n".join(_extract_js(script, decl) for decl in (
         "function battleRequest(style, project, stem, card, state)",
-        "async function handleBattlePreviewResponse(r, seq, session)",
+        "async function handleBattlePreviewResponse(r, seq, owner)",
         "async function battlePreview()",
         "async function exportBattlePreview()",
     ))
     driver = f"""
 const assert = require('node:assert');
-let battleActive = true, battleSession = 1, battleStyle = 'card';
-let battleCardState = {{type: '战斗', name: '斩', level: 0, burst: 2}};
-let battleEntityState = {{level: 0}};
+let battleOwner = 1, battleCardState = {{type: '战斗', name: '斩', level: 0, burst: 2}};
+let formData = {{type: '形态', name: '斩', level: 0}}, battleEntityState = {{level: 0}};
 let curProject = '项目', curCard = 'stem';
 let battlePreviewSeq = 0, battlePreviewAppliedSeq = 0, battlePreviewUrl = null;
 let battleExporting = false;
-const image = {{src: ''}}, error = {{textContent: ''}}, button = {{disabled: false}};
+function battleEnabled() {{ return true; }}
+function syncSubpreviews() {{}}
+const image = {{src: '', style: {{}}}}, error = {{textContent: ''}}, button = {{disabled: false}};
 const document = {{getElementById: id => ({{
   'b-preview': image, 'b-error': error, 'b-btn-export': button,
 }})[id], createElement: () => ({{click() {{}}}})}};
@@ -3893,19 +3917,19 @@ async function fetch(url, options) {{
 }}
 {functions}
 (async () => {{
+  battleRequest('card', '项目', 'stem', battleCardState, null);
+  const card = JSON.parse(requests[0].options.body).card;
+  assert.strictEqual('level' in card, false);
+  assert.strictEqual(card.burst, 2);
+  assert.strictEqual(battleCardState.level, 0);
   await battlePreview();
   await exportBattlePreview();
-  assert.strictEqual(requests.length, 2);
-  for (const request of requests) {{
-    const card = JSON.parse(request.options.body).card;
-    assert.strictEqual('level' in card, false);
-    assert.strictEqual(card.burst, 2);
+  assert.strictEqual(requests.length, 3);
+  for (const request of requests.slice(1)) {{
+    const body = JSON.parse(request.options.body);
+    assert.strictEqual(request.url, '/api/entity-preview');
+    assert.strictEqual(body.state.level, 0);
   }}
-  assert.strictEqual(battleCardState.level, 0);
-  battleStyle = 'entity';
-  await battlePreview();
-  const entityBody = JSON.parse(requests[2].options.body);
-  assert.strictEqual(entityBody.state.level, 0);
   console.log('OK');
 }})().catch(e => {{ console.error(e); process.exit(1); }});
 """
@@ -3913,7 +3937,7 @@ async function fetch(url, options) {{
 
 
 @pytest.mark.skipif(NODE is None, reason="node 不可用")
-def test_battle_export_style_switch_cancels_download_and_unlocks(tmp_path):
+def test_integrated_export_owner_switch_cancels_download_and_unlocks(tmp_path):
     script = _script()
     functions = "\n".join(_extract_js(script, decl) for decl in (
         "function battleRequest(style, project, stem, card, state)",
@@ -3921,9 +3945,9 @@ def test_battle_export_style_switch_cancels_download_and_unlocks(tmp_path):
     ))
     driver = f"""
 const assert = require('node:assert');
-let battleActive = true, battleSession = 1, battleStyle = 'card';
-let battleCardState = {{type: '形态', name: '烈'}}, battleEntityState = {{}};
+let battleOwner = 1, formData = {{type: '形态', name: '烈'}}, battleEntityState = {{}};
 let curProject = '项目', curCard = 'stem', battleExporting = false;
+function battleEnabled() {{ return battleOwner !== null; }}
 const error = {{textContent: ''}}, button = {{disabled: false}};
 const downloads = [];
 const document = {{getElementById: id => id === 'b-error' ? error : button,
@@ -3942,34 +3966,18 @@ function fetch() {{
 (async () => {{
   const first = exportBattlePreview();
   while (!resolveFirst) await Promise.resolve();
-  battleStyle = 'entity';
+  battleOwner = null;
   resolveFirst({{ok: true, blob: async () => ({{png: 'first'}})}});
   assert.strictEqual(await first, false);
   assert.deepStrictEqual(downloads, []);
   assert.strictEqual(battleExporting, false);
+  battleOwner = 2;
   assert.strictEqual(await exportBattlePreview(), true);
   assert.deepStrictEqual(downloads, ['烈_对局.png']);
   console.log('OK');
 }})().catch(e => {{ console.error(e); process.exit(1); }});
 """
     _run_node(tmp_path, driver)
-
-
-def test_battle_page_structure_and_card_library_migration():
-    html = EDITOR_HTML.read_text(encoding="utf-8")
-    assert 'data-tab="battle"' in html and 'id="tab-battle"' in html
-    assert '<input type="checkbox" id="ext-marker"> 扩展功能' in html
-    main = (EDITOR_HTML.parent / "editor-main.js").read_text(encoding="utf-8")
-    assert "location.hash === '#battle' && extOptions.marker" in main
-    assert 'id="c-entity"' not in html
-    scripts = [chunk.split('"', 1)[0] for chunk in html.split('<script src="')[1:]]
-    assert scripts == ["editor-core.js", "editor-cards.js", "editor-battle.js",
-                       "editor-mech.js", "editor-layout.js", "editor-tutorial.js", "editor-main.js"]
-    cards = (EDITOR_HTML.parent / "editor-cards.js").read_text(encoding="utf-8")
-    for obsolete in ("appendEntityForm", "exportEntity", "statColorSelect",
-                     "scheduleEntityPreview", "c-entity"):
-        assert obsolete not in cards
-    assert "levelColorRow" not in cards
 
 
 @pytest.mark.skipif(NODE is None, reason="node 不可用")
@@ -4008,6 +4016,9 @@ const assert = require('node:assert');
 const extOptions = {{layout: true, marker: false}};
 let cardLayoutMode = false, formData = null, mechForm = null;
 const shown = [];
+let resets = 0, previews = 0;
+function resetBattleState() {{ resets++; }}
+function scheduleCardPreview() {{ previews++; }}
 const styles = {{}};
 const elements = {{
   'ext-layout': {{checked: false}}, 'ext-marker': {{checked: false}},
@@ -4030,11 +4041,11 @@ function buildMechForm() {{}}
 function cPreviewPortrait() {{}}
 {apply}
 applyExtOptions();
-assert.strictEqual(styles['.navtab[data-tab="battle"]'].display, 'none');
-assert.deepStrictEqual(shown, ['cards']);
+assert.strictEqual(resets, 1);
+assert.strictEqual(previews, 1);
 extOptions.marker = true;
 applyExtOptions();
-assert.strictEqual(styles['.navtab[data-tab="battle"]'].display, '');
+assert.deepStrictEqual([resets, previews], [2, 2]);
 console.log('OK');
 """
     _run_node(tmp_path, driver)
@@ -4070,6 +4081,9 @@ function selRowC() {{}}
 function checkRowC(div, label, checked, set) {{ checks.push({{label, set}}); }}
 function showFormErrors() {{}}
 function validateCardJS() {{ return []; }}
+function ensureBattleState() {{}}
+function scheduleBattlePreview() {{}}
+function battleRenderCard() {{ return formData; }}
 function afterEdit(rebuild) {{ if (rebuild) buildForm(); }}
 function undoAll() {{}}
 function undoLast() {{}}
@@ -4221,6 +4235,9 @@ function selRowC() {{}}
 function checkRowC() {{}}
 function showFormErrors() {{}}
 function validateCardJS() {{ return []; }}
+function ensureBattleState() {{}}
+function scheduleBattlePreview() {{}}
+function battleRenderCard() {{ return formData; }}
 function undoAll() {{}}
 function undoLast() {{}}
 function openExport() {{}}
@@ -4231,6 +4248,7 @@ async function confirmFallbackNaming() {{ return true; }}
 function enc(value) {{ return value; }}
 function deepCopy(value) {{ return JSON.parse(JSON.stringify(value)); }}
 function resetUndo() {{}}
+function leaveBattlePreview() {{}}
 async function loadCards() {{}}
 let metadataRefreshes = 0;
 async function loadProjectIds() {{ metadataRefreshes++; }}
@@ -4787,6 +4805,9 @@ function askBusy() {{ return false; }}
 function storageBusy() {{ return false; }}
 function guiDebug() {{}}
 function validateCardJS() {{ return []; }}
+function ensureBattleState() {{}}
+function scheduleBattlePreview() {{}}
+function battleRenderCard() {{ return formData; }}
 async function confirmFallbackNaming() {{ return true; }}
 function deepCopy(value) {{ return JSON.parse(JSON.stringify(value)); }}
 function enc(value) {{ return value; }}
@@ -5068,6 +5089,9 @@ const empty = () => ({{elements: {{}}, text_regions: {{}}}});
 const layouts = {{式神: {{...empty(), frame_variants: {{blue: empty()}}}}}};
 const requests = [];
 function validateCardJS() {{ return []; }}
+function ensureBattleState() {{}}
+function scheduleBattlePreview() {{}}
+function battleRenderCard() {{ return formData; }}
 function cPreviewPortrait() {{}}
 async function ensureLayouts() {{ return layouts; }}
 function globalTypeLayout(type, variant) {{ return layouts[type].frame_variants[variant]; }}

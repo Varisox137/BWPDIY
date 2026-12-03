@@ -29,7 +29,7 @@
 | 成品导出 | tightest bbox | 大卡默认按全部可见元素透明边界裁齐，原尺寸返回；`crop=False` 返回工作画布。大卡、小卡、头像支持 `width/height` 原生重绘，规则见集成文档 |
 | 轮廓裁剪 | silhouette clip | 牌框先按 alpha≥128 取得实心轮廓并向内腐蚀 2px，再裁掉框外卡图，最后叠框与元素；探出框缘的元素不受影响 |
 | 双式神框 | duo_frame | 协战可选布尔字段，缺省不绘制。每槽位为底图/头像 → 内外斜框 → 派系标；资源 `duo/{back,frame_1,frame_2,highlight_1}.png`，槽位 2 高光旋转派生，派系复用 `factions/`。头像由 web 按所属式神注入内部 `_duo`，不进 schema |
-| 头像 | portrait | 主要式神可选 `{offset_x,offset_y,scale,rotate,frame}`，与卡图变换独立；`frame=false` 只导出菱形裁剪头像。衍生物式神不使用头像 |
+| 头像/幻境小图 | portrait / render_field_portrait | 主要式神与幻境可选 `{offset_x,offset_y,scale,rotate,frame}`，与大卡变换独立并随版本共享；`frame=false` 省略斜框。幻境不画派系标，右下角为耐久大图标与固定白色数值；衍生物式神不使用 |
 | 爆能 | burst | 大卡临时带符号整数，绝对值最多 10 位；0/缺省不绘制。仅战斗/法术/形态/幻境支持，式神/协战忽略；WebGUI 输入仅非正整数。以独立 pos 定位于卡牌右上角，旧等级相对 offset 加载时迁移并保留微调；白字能量大图标，不持久化 |
 | 特殊状态 | status | 大卡临时字段：None/bless/eclipse/bond/curse/radiance/nightmare/eternal/endless/unused/multi_status/shown，对应 badges 中文资源；以等级锚点 + offset 定位，icon_size 控制大小。可越出基础画布并纳入紧致边界，不持久化 |
 | 对局式神 | entity / render_entity | 96×144 小卡，来源限式神/形态/觉醒；等级 0–3，0 仅底框与卡图。边框支持 norm/blue/black/red 四色，state 可临时覆盖，缺省继承大卡框品、未设置则为 norm。power/health 非负，combat_power/shield 可负；四色字段缺省白，可 red/green/purple。负战力/负护甲分别用 `sign_size_minus` 调减号尺寸，缺省为字号一半。`art_scale` 独立控制小卡原画缩放，偏移沿用大卡并按框内透明窗修正，默认再上移窗高 4% |
@@ -55,11 +55,11 @@
 | 自动编号 | store 在保存/上传时为空白 ID 补号；完整规则见 `AGENTS.md` 与 `docs/integration.md`。衍生牌与衍生物式神共用 51–99，从两端取号；中立非协战牌从 19999999 递减 |
 | 卡名与文件名脱钩 | YAML 文件名任意，name 是显示与引用口径；主要式神改名联动更新同项目引用。历史无 ID 且按卡名命名的文件在改名时同步重命名，响应带新 stem |
 | 名称合法性 | 拒绝空名、首尾空白、路径分隔符、Windows 非法字符/保留设备名、控制字符、`.`/`..` 与点结尾；项目名 `mechanisms` 保留 |
-| 版本日期 | 卡牌/机制 `version_date=YYYYMMDD`；卡牌按 id+name、机制按 name 归组，同组共享 layout/artwork；新版本文件名 `基础stem@日期` |
+| 版本日期 | 卡牌/机制 `version_date=YYYYMMDD`；卡牌按 id+name、机制按 name 归组，卡牌同组共享 layout/artwork/portrait；新版本文件名 `基础stem@日期` |
 | 引擎段 | 与 BWPro 对齐的卡牌字段；level/rarity 可缺省表示无等级/无稀有度，协战所属为 shikigami1/2，衍生物式神用 shikigami；衍生牌在新建时用 token 选定并默认无稀有度 |
-| 渲染段 | `artwork.images[]={path,offset_x,offset_y,scale,rotate}`，均可缺省；path 缺省为 `<id 或卡名>.png`。主要式神另有 portrait，单卡另有稀疏 layout |
+| 渲染段 | `artwork.images[]={path,offset_x,offset_y,scale,rotate}`，均可缺省；path 缺省为 `<id 或卡名>.png`。主要式神与幻境另有 portrait，单卡另有稀疏 layout |
 | 布局配置 | 统一读写 `$HOME/.bwpdiy/layout.json`；六类型按类型 × 框品解耦，单卡再稀疏覆盖。对局式神与机制为独立段，不参与六类型传播 |
-| 扩展选项 | 「手动调整布局」控制布局页与单卡布局入口；「扩展功能」控制对局预览、N/无稀有度、无等级、派系/内嵌派系样式及主要式神头像控件。关闭只隐藏控件，不清值 |
+| 扩展选项 | 「手动调整布局」控制布局页与单卡布局入口；「扩展功能」控制对局预览、N/无稀有度、无等级、派系/内嵌派系样式及主要式神头像/幻境小图控件。关闭只隐藏控件，不清值 |
 
 ## 机制
 

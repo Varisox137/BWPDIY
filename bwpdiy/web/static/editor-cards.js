@@ -821,8 +821,11 @@ document.getElementById('c-btn-refresh').onclick = () => {
   else cPreviewProject();
 };
 
-// ---- 式神头像预览（双式神框单槽位 2 倍渲染）：仅主要式神显示，衍生物式神不显示 ----
+// ---- 主要式神头像/幻境小图预览（双式神框单槽位 2 倍渲染） ----
 function isMainShikigami(card) { return !!card && card.type === '式神' && !card.shikigami; }
+function portraitEligible(card) {
+  return !!card && (isMainShikigami(card) || card.type === '幻境');
+}
 const cPortraitImg = document.getElementById('c-portrait');
 let cPortraitTimer = null, cPortraitSeq = 0, cPortraitAppliedSeq = 0, cPortraitUrl = null;
 async function cPreviewPortrait(withForm) {
@@ -833,7 +836,7 @@ async function cPreviewPortrait(withForm) {
     syncSubpreviews();
     return;
   }
-  const enabled = isMainShikigami(formData) && extOptions.marker &&
+  const enabled = portraitEligible(formData) && extOptions.marker &&
     (!formData.portrait || formData.portrait.frame !== false);
   if (!curProject || !curCard || !enabled) {
     cPortraitAppliedSeq = seq;
@@ -846,7 +849,7 @@ async function cPreviewPortrait(withForm) {
     r = await fetch(`/api/projects/${enc(curProject)}/cards/${enc(curCard)}/portrait_preview`, {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(withForm ? {card: formData} : {})});
-  } catch (e) { return; }  // 头像预览失败不抢主预览的错误显示
+  } catch (e) { return; }  // 小图预览失败不抢主预览的错误显示
   if (seq <= cPortraitAppliedSeq) return;
   if (!r.ok) {
     cPortraitAppliedSeq = seq;
@@ -864,12 +867,12 @@ async function cPreviewPortrait(withForm) {
   if (prev) URL.revokeObjectURL(prev);
 }
 
-// ---- 卡图/头像鼠标操作（仅卡牌库 tab 卡牌编辑态；布局 tab 画布交互在 #l-preview 上，不受影响）----
+// ---- 卡图/头像/幻境小图鼠标操作（布局 tab 画布交互在 #l-preview 上，不受影响）----
 // 左键拖拽=偏移（拖拽方向=图片移动方向）、滚轮=缩放（上滚放大每档 ×1.05，下滚 ÷1.05）、
 // 右键按住+滚轮=旋转（每档 ±3°，正角度顺时针，与 artRow 数值口径一致）；
 // 数值双向同步右侧输入框（artRow 输入框按 id 回写）；撤回栈与脏标记同 afterEdit 口径，
 // 预览按通道合并到动画帧，在途期间只留最新待办、不排队回放
-// 机制编辑态（或非式神卡的头像框）不响应；无显式 artwork.path 的缺省图（<id 或卡名>.png）同样可调
+// 机制编辑态或不支持小图的卡牌不响应；缺省图（<id 或卡名>.png）同样可调
 const mousePreviewFrames = {art: 0, portrait: 0};
 const mousePreviewBusy = {art: false, portrait: false};
 const mousePreviewQueued = {art: false, portrait: false};
@@ -925,7 +928,7 @@ function artMouseChannel(img) {
   if (!formData || curMech) return null;
   const art = formData.artwork && Array.isArray(formData.artwork.images) ? formData.artwork.images[0] : null;
   const isPortrait = img === cPortraitImg;
-  if (isPortrait && !isMainShikigami(formData)) return null;
+  if (isPortrait && !portraitEligible(formData)) return null;
   const get = k => {
     const src = isPortrait
       ? (formData.portrait && typeof formData.portrait === 'object' ? formData.portrait : {})
@@ -1332,12 +1335,12 @@ function buildForm() {
     : `当前卡图：${curArt || `（缺省 ${formData.name ?? curCard}.png）`}`;
   div.appendChild(curArtRow);
   // 卡图定位：dx/dy/scale/旋转数字输入（旋转绕图片中心、画布自动扩展；亦可在预览画布上拖拽/滚轮/右键滚轮操作，双向同步），改动走保存按钮；
-  // 头像设置仅在「扩展功能」与「头像框」同时开启时显示，避免与卡图参数混排
+  // 独立小图设置仅在「扩展功能」与对应框开关同时开启时显示，避免与卡图参数混排
   {
     const artFirst = (formData.artwork && Array.isArray(formData.artwork.images) &&
       formData.artwork.images[0]) || {};
     const setArt = (k, v) => { ensureArtFirst()[k] = v; afterEdit(); };
-    const withPortrait = isMainShikigami(formData) && extOptions.marker &&
+    const withPortrait = portraitEligible(formData) && extOptions.marker &&
       (!formData.portrait || formData.portrait.frame !== false);
     const port = (withPortrait && formData.portrait && typeof formData.portrait === 'object') ? formData.portrait : {};
     const setPort = (k, v) => { formData.portrait = {...(formData.portrait || {}), [k]: v}; afterEdit(); };
@@ -1348,14 +1351,15 @@ function buildForm() {
     artRow(div, '卡图缩放', artFirst.scale ?? 1, v => setArt('scale', v), pv('scale'), ps('scale'), 0.05, 0.01, ['art-scale', 'portrait-scale']);
     artRow(div, '卡图旋转(°)', artFirst.rotate ?? 0, v => setArt('rotate', v), pv('rotate'), ps('rotate'), 5, null, ['art-rotate', 'portrait-rotate']);
   }
-  if (isMainShikigami(formData)) {
-    // 头像框开关（portrait.frame，缺省画框）：勾选才在头像预览/导出头像中绘制斜方框与派系标
+  if (portraitEligible(formData)) {
+    // 小图框开关（portrait.frame，缺省画框）：幻境关闭后仍保留白色耐久角标
     const pf = (formData.portrait && typeof formData.portrait === 'object') ? formData.portrait.frame : undefined;
-    checkRowC(div, '头像框', pf !== false, v => {
+    const frameLabel = formData.type === '幻境' ? '小图框' : '头像框';
+    checkRowC(div, frameLabel, pf !== false, v => {
       const p = {...(formData.portrait || {})};
       if (v) delete p.frame; else p.frame = false;  // 缺省 true 不写进 yaml
       if (Object.keys(p).length) formData.portrait = p; else delete formData.portrait;
-      afterEdit(true);  // 头像框同时控制头像参数与预览显隐，需重建表单
+      afterEdit(true);  // 小图框同时控制独立参数与预览显隐，需重建表单
     });
   }
   if (!inTutorial) div.appendChild(advanced);
@@ -1396,9 +1400,9 @@ function buildForm() {
   expBtn.style.marginLeft = '6px';
   expBtn.onclick = openExport;
   row.appendChild(btn); row.appendChild(expBtn);
-  if (!inTutorial && isMainShikigami(formData)) {
+  if (!inTutorial && portraitEligible(formData)) {
     const expP = document.createElement('button');
-    expP.textContent = '导出头像';
+    expP.textContent = formData.type === '幻境' ? '导出小图' : '导出头像';
     expP.style.marginLeft = '6px';
     expP.onclick = exportPortrait;
     row.appendChild(expP);
@@ -1498,7 +1502,7 @@ function numRowC(div, label, val, nonneg, set, extra = null, max = 9999999999, m
 }
 function artRow(div, label, val, set, pval, pset, step = 1, min = null, ids = null) {
   // 卡图 offset/scale 输入：浮点、无滚轮微调（画布上的拖拽/滚轮鼠标操作按 ids 回写这些输入框）；
-  // pset 非空（式神卡）时右侧并排一个头像设置输入（portrait 段）
+  // pset 非空（主要式神/幻境）时右侧并排一个独立小图设置输入（portrait 段）
   const l = document.createElement('label');
   l.textContent = label + ' ';
   const mk = (v, st, id) => {
@@ -1516,7 +1520,7 @@ function artRow(div, label, val, set, pval, pset, step = 1, min = null, ids = nu
   };
   l.appendChild(mk(val, set, ids && ids[0]));
   if (pset) {
-    l.appendChild(document.createTextNode(' 头像 '));
+    l.appendChild(document.createTextNode(formData.type === '幻境' ? ' 小图 ' : ' 头像 '));
     l.appendChild(mk(pval, pset, ids && ids[1]));
   }
   div.appendChild(l);
@@ -1648,6 +1652,7 @@ function validateCardJS(d) {
     base.forEach(f => allowed.add(f));
     if (EVOLVE_TYPES.has(t)) allowed.add('evolve');
     if (FRAME_VARIANT_TYPES.has(t)) allowed.add('frame_variant');
+    if (t === '幻境') allowed.add('portrait');
   }
   for (const k of Object.keys(d)) {
     if (!allowed.has(k)) errors.push(`字段 ${k}：类型「${t}」白名单之外的字段`);
@@ -1680,7 +1685,7 @@ function validateCardJS(d) {
     }
     if ('portrait' in d) {
       if (!d.portrait || typeof d.portrait !== 'object' || Array.isArray(d.portrait)) {
-        errors.push('字段 portrait：头像设置必须是映射');
+        errors.push('字段 portrait：小图设置必须是映射');
       } else {
         for (const [k, v] of Object.entries(d.portrait)) {
           if (!['offset_x', 'offset_y', 'scale', 'rotate', 'frame'].includes(k)) {
@@ -1832,22 +1837,23 @@ document.getElementById('export-ok').onclick = async () => {
   if (typeof tutorialExportSucceeded === 'function') tutorialExportSucceeded();
 };
 
-// ---- 导出头像：按当前头像预览（含头像框开关与未保存 portrait 修改）直接下载 PNG ----
+// ---- 导出头像/小图：按当前预览（含框开关与未保存 portrait 修改）直接下载 PNG ----
 async function exportPortrait() {
-  if (!curProject || !curCard || !isMainShikigami(formData)) return;
+  if (!curProject || !curCard || !portraitEligible(formData)) return;
   const errEl = document.getElementById('c-form-errors');
+  const kind = formData.type === '幻境' ? '小图' : '头像';
   const base = String(formData.name || curCard).replace(/[<>:"/\\|?*]/g, '').trim() || 'card';
   let r;
   try {
     r = await fetch(`/api/projects/${enc(curProject)}/cards/${enc(curCard)}/portrait_preview`, {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({card: formData})});
-  } catch (e) { errEl.textContent = '导出头像请求失败: ' + e; return; }
-  if (!r.ok) { errEl.textContent = '导出头像失败：' + (await parseErrorDetail(r)).join('\n'); return; }
+  } catch (e) { errEl.textContent = `导出${kind}请求失败: ` + e; return; }
+  if (!r.ok) { errEl.textContent = `导出${kind}失败：` + (await parseErrorDetail(r)).join('\n'); return; }
   const url = URL.createObjectURL(await r.blob());
   const a = document.createElement('a');
   a.href = url;
-  a.download = base + '_头像.png';
+  a.download = `${base}_${kind}.png`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }

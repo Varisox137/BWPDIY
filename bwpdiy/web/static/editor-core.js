@@ -171,7 +171,7 @@ function applyExtOptions() {
   }
   if (formData) buildForm();  // 稀有度/等级/内嵌派系样式等下拉随扩展选项变化
   if (mechForm) buildMechForm();
-  cPreviewPortrait(true);  // 头像预览同步扩展功能与头像框显隐
+  cPreviewPortrait(true);  // 头像/幻境小图预览同步扩展功能与框开关显隐
 }
 document.getElementById('ext-layout').onchange = ev => {
   extOptions.layout = ev.target.checked; saveExtOptions(); applyExtOptions();

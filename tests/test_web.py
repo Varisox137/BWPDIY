@@ -625,6 +625,7 @@ function checkRowC() {{}}
 function numRowC() {{}}
 function artRow() {{}}
 function isMainShikigami() {{ return false; }}
+function portraitEligible() {{ return false; }}
 function rarityOptions() {{ return ['R']; }}
 function selRowC(div, label, opts, val, set) {{ labels.push({{label, val, set}}); }}
 function showFormErrors() {{}}
@@ -736,6 +737,7 @@ function checkRowC() {{}}
 function numRowC() {{}}
 function artRow() {{}}
 function isMainShikigami() {{ return false; }}
+function portraitEligible() {{ return false; }}
 function rarityOptions() {{ return ['R']; }}
 function selRowC() {{}}
 function showFormErrors() {{}}
@@ -842,7 +844,8 @@ console.log('OK');
 def test_derived_shikigami_skips_portrait_preview(tmp_path):
     """衍生物式神不显示头像预览也不发请求；主要式神仍符合头像预览条件。"""
     script = _script()
-    eligible = _extract_js(script, "function isMainShikigami(card)")
+    eligible = (_extract_js(script, "function isMainShikigami(card)") + "\n" +
+                _extract_js(script, "function portraitEligible(card)"))
     preview = _extract_js(script, "async function cPreviewPortrait(withForm)")
     driver = f"""
 const assert = require('node:assert');
@@ -864,6 +867,26 @@ function fetch() {{ throw new Error('衍生物不得请求头像预览'); }}
   assert.strictEqual(syncs, 1);
   console.log('OK');
 }})().catch(e => {{ console.error(e); process.exit(1); }});
+"""
+    _run_node(tmp_path, driver)
+
+
+@pytest.mark.skipif(NODE is None, reason="node 不可用")
+def test_field_portrait_eligibility(tmp_path):
+    """幻境复用小图交互，衍生物式神与其他类型不得误开放。"""
+    script = _script()
+    main = _extract_js(script, "function isMainShikigami(card)")
+    eligible = _extract_js(script, "function portraitEligible(card)")
+    driver = f"""
+const assert = require('node:assert');
+{main}
+{eligible}
+assert.strictEqual(portraitEligible({{type: '式神'}}), true);
+assert.strictEqual(portraitEligible({{type: '式神', shikigami: '基础'}}), false);
+assert.strictEqual(portraitEligible({{type: '幻境'}}), true);
+assert.strictEqual(portraitEligible({{type: '战斗'}}), false);
+assert.strictEqual(portraitEligible(null), false);
+console.log('OK');
 """
     _run_node(tmp_path, driver)
 
@@ -2487,6 +2510,7 @@ def test_portrait_subpreview_visibility_without_entity(tmp_path):
     script = _script()
     functions = "\n".join(_extract_js(script, decl) for decl in (
         "function isMainShikigami(card)",
+        "function portraitEligible(card)",
         "function syncSubpreviews()",
         "async function cPreviewPortrait(withForm)",
     ))
@@ -2595,6 +2619,7 @@ def test_ineligible_subpreview_invalidates_pending_blob(tmp_path):
     script = _script()
     functions = "\n".join(_extract_js(script, decl) for decl in (
         "function isMainShikigami(card)",
+        "function portraitEligible(card)",
         "async function cPreviewPortrait(withForm)",
     ))
     driver = f"""
@@ -3155,6 +3180,7 @@ def test_preview_urls_released_on_replace_and_clear_without_onload(tmp_path):
     script = _script()
     functions = "\n".join(_extract_js(script, decl) for decl in (
         "function isMainShikigami(card)",
+        "function portraitEligible(card)",
         "async function cHandlePreviewResponse(r, seq)",
         "async function cPreviewPortrait(withForm)",
         "function clearCard()",
@@ -3972,6 +3998,7 @@ function shikigamiRow() {{}}
 function numRowC() {{}}
 function artRow(div, label, val, set, pval, pset) {{ if (pset) artRows.push({{label, pset}}); }}
 function isMainShikigami() {{ return true; }}
+function portraitEligible() {{ return true; }}
 function rarityOptions() {{ return ['R']; }}
 function selRowC() {{}}
 function checkRowC(div, label, checked, set) {{ checks.push({{label, set}}); }}
@@ -4122,6 +4149,7 @@ function shikigamiRow() {{}}
 function numRowC() {{}}
 function artRow() {{}}
 function isMainShikigami() {{ return false; }}
+function portraitEligible() {{ return false; }}
 function rarityOptions() {{ return ['R']; }}
 function selRowC() {{}}
 function checkRowC() {{}}

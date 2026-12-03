@@ -181,7 +181,7 @@ entity.save("entity.png")
 - `layout` 使用布局字典的「对局式神」独立段；缺省读取包内默认段。小卡基础框为 96×144，外扩元素会扩大最终紧致边界；`energy`、`countdown` 与 `defeated` 是独立的 counter 元素，分别配置图标和数字，复用位图数字渲染、边界准备与原生缩放。2.0 起不再迁移旧 `right_top` 或 64×96 配置。
 - `entity_eligible(card)` 可预先判断来源是否支持；`validate_entity_state(state)` 可单独取得规范化状态。
 
-## 5. 式神头像 `render_portrait`
+## 5. 式神头像与幻境小图
 
 ```python
 render_portrait(
@@ -220,6 +220,34 @@ bare = render_portrait(lib, elem, art, "红莲", with_frame=False)
 ```
 
 `with_frame=False` 只保留菱形裁剪头像，不绘制斜方框和派系标。默认输出为方形，尺寸由 `scale` 与布局共同决定。
+
+### 幻境小图 `render_field_portrait`
+
+```python
+render_field_portrait(
+    lib: AssetLibrary,
+    elem: dict,
+    art_ref: dict | None,
+    durability: int,
+    durability_elem: dict,
+    scale: float = 2,
+    with_frame: bool = True,
+    width: int | None = None,
+    height: int | None = None,
+) -> Image.Image
+```
+
+```python
+from bwpdiy.render.duo import render_field_portrait
+
+layouts = load_layouts(assets)
+field = render_field_portrait(
+    lib, layouts["协战"]["elements"]["duo_frame"], art,
+    5, layouts["幻境"]["elements"]["durability"])
+field.save("field_portrait.png")
+```
+
+`art_ref` 使用独立于大卡 `artwork` 的小图变换。`durability` 为 0–9999999999 的非负整数，0 也绘制；右下角使用 `stats/intensity.png` 大图标和固定白色位图数字，入口不提供颜色参数，也不读取大卡 `durability_color`。`durability_elem` 取幻境全局布局的 `durability` 元素。`with_frame=False` 省略斜框但保留菱形卡图与耐久。`width/height` 遵循相同的原生重绘规则，多位数会计入输出边界。
 
 ## 6. 机制描述框 `render_mechanism`
 

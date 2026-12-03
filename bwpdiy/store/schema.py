@@ -11,8 +11,8 @@ stat 数值字段口径与 render/badges.py `_STAT_MATRIX` 对齐（store 不 im
 全类型另可携带可选 layout 单卡布局覆盖段（{elements/text_regions: {名称: {键: 值}}} 稀疏结构，
 渲染时合并覆盖该卡类型的全局布局；只校验形状，键名合法性由渲染层兜底）。
 
-式神另可携带可选 portrait 头像变换段（{offset_x, offset_y, scale, rotate} + 可选布尔
-frame 头像框开关，全可缺省；协战双式神框取该式神卡图作头像时套用变换，口径同 artwork）。
+主要式神与幻境可携带可选 portrait 小图变换段（{offset_x, offset_y, scale, rotate} + 可选布尔
+frame 框开关，全可缺省；协战双式神框取式神卡图作头像时套用变换，口径同 artwork）。
 
 扩展功能字段（均可选）：level_color 勾玉颜色（yellow/cyan/purple/red/blue/brown/greyblue/orange，
 缺省 yellow，凡可带 level 的类型皆可携带）；level 全类型可缺省（缺省 = 无等级，衍生牌/无等级卡口粮，
@@ -41,8 +41,8 @@ TEXT_LAYOUT_MODES = ("smart", "wrap", "off")
 _COMMON_FIELDS = ("type", "name", "id", "description", "version_date", "inline_faction_style",
                   "text_layout", "text_font_size")
 _SHIKIGAMI_ONLY = ("faction",)
-# 式神专属可选渲染段字段：portrait 头像设置（{offset_x, offset_y, scale, rotate} 变换 +
-# frame 头像框开关，全可缺省；协战双式神框引用该式神卡图作头像时使用；缺省 0/0/1.0/0/画框）
+# 式神分支的可选渲染段；幻境在 _allowed_fields 中单独开放同名 portrait。
+# portrait 为独立小图变换（offset_x/offset_y/scale/rotate + frame，全可缺省）。
 _SHIKIGAMI_RENDER_FIELDS = ("portrait",)
 # 扩展功能字段：勾玉颜色（凡可带等级者皆可）、式神等级/派系样式
 _MARK_FIELDS = ("level_color",)

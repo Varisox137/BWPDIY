@@ -55,6 +55,7 @@ document.querySelectorAll('#l-frame-variants .fv').forEach(b => b.onclick = asyn
       !await sessionConfirm('布局有未保存修改（切换框品不会丢弃，但仍未保存），继续？', 'unsaved')) return;
   layoutFrameVariant = b.dataset.fv;
   if (entityLayoutMode) selectEntityLayout();
+  else if (fieldLayoutMode) selectFieldLayout();
   else selectType(curType);
 });
 let sel = null;              // {kind:'element'|'region', name}
@@ -70,10 +71,13 @@ let singleDirty = false;
 let mechLayoutMode = false;
 // 对局式神是独立全局布局段，不属于六种卡牌类型，也与卡牌库临时预览模式分离。
 let entityLayoutMode = false;
+// 幻境小图同为独立全局布局段，采用自身 2 倍实际画布坐标。
+let fieldLayoutMode = false;
 // 布局样卡数值仅控制预览，不写盘、不计入未保存。
 const entityLayoutSample = {level: 2, level_color: 'yellow',
   power: 2, health: 5, combat_power: 1, shield: -1,
   energy: null, countdown: null, defeated_countdown: null};
+const fieldLayoutSample = {durability: 5};
 // 与 render/mech.py DEFAULT_LAYOUT 同口径（缺键/缺段时补齐，保存时全段随 layouts 写回）：
 // 三类框共用仅字号/小图标；角标配置随 seal 区域（badge 仅 seal 合法）；名称无独立偏移
 const MECH_LAYOUT_DEFAULTS = {name_size: 26, text_size: 24, icon_scale: 1.0};
@@ -134,10 +138,12 @@ async function layoutBoot() {
 }
 function typeLayout() {
   if (entityLayoutMode) return layouts['对局式神'];
+  if (fieldLayoutMode) return layouts['幻境小图'];
   return cardLayoutMode ? singleLayout : globalTypeLayout(curType);
 }
 function layoutRegions() {
   const layout = typeLayout();
+  if (fieldLayoutMode) return {};
   return entityLayoutMode ? {art_window: layout.art_window} : (layout.text_regions || {});
 }
 function markDirty() { if (cardLayoutMode) singleDirty = true; else dirty = true; }
@@ -166,12 +172,13 @@ function formatDiffs(diffs) {
   const shown = diffs.slice(0, 10).join('、');
   return diffs.length > 10 ? `${shown} 等 ${diffs.length} 处` : shown;
 }
-// 还原：all=false 仅还原当前独立布局段，true 还原六类型+对局式神+机制；
+// 还原：all=false 仅还原当前独立布局段，true 还原六类型+三个独立段；
 // 还原本身计入未保存修改（markDirty）
 function restoreLayout(all) {
   if (!layoutSnapshot) { statusEl.textContent = '布局尚未加载'; return; }
-  const current = entityLayoutMode ? '对局式神' : (mechLayoutMode ? '机制' : curType);
-  const targets = all ? [...TYPES, '对局式神', '机制'] : [current];
+  const current = entityLayoutMode ? '对局式神'
+    : (fieldLayoutMode ? '幻境小图' : (mechLayoutMode ? '机制' : curType));
+  const targets = all ? [...TYPES, '对局式神', '幻境小图', '机制'] : [current];
   const parts = [];
   for (const t of targets) {
     const d = layoutDiffs(layouts[t] || {}, layoutSnapshot[t] || {});
@@ -184,6 +191,7 @@ function restoreLayout(all) {
   }
   markDirty();
   if (entityLayoutMode) selectEntityLayout();
+  else if (fieldLayoutMode) selectFieldLayout();
   else if (mechLayoutMode) selectMechLayout();
   else selectType(curType);  // 全套重建并刷新预览
   statusEl.textContent = '已还原（未保存）';
@@ -234,21 +242,28 @@ function buildTypes() {
     b.textContent = t; b.className = 'tab';
     b.onclick = async () => {
       // 切换类型不丢弃修改（layouts 常驻内存），但提醒仍未保存
-      if ((t !== curType || mechLayoutMode || entityLayoutMode) && dirty &&
+      if ((t !== curType || mechLayoutMode || entityLayoutMode || fieldLayoutMode) && dirty &&
           !await sessionConfirm('布局有未保存修改（切换类型不会丢弃，但仍未保存），继续？', 'unsaved')) return;
       selectType(t);
     };
     div.appendChild(b);
   }
   const be = document.createElement('button');
-  be.textContent = '对局式神'; be.className = 'tab';
+  be.textContent = '式神小卡'; be.className = 'tab';
   be.onclick = async () => {
     if (!entityLayoutMode && dirty &&
         !await sessionConfirm('布局有未保存修改（切换类型不会丢弃，但仍未保存），继续？', 'unsaved')) return;
     selectEntityLayout();
   };
   div.appendChild(be);
-  // 第八类「机制」：机制描述框布局（三画布同屏预览三类框体，配置三类共用）
+  const bf = document.createElement('button');
+  bf.textContent = '幻境小图'; bf.className = 'tab';
+  bf.onclick = async () => {
+    if (!fieldLayoutMode && dirty &&
+        !await sessionConfirm('布局有未保存修改（切换类型不会丢弃，但仍未保存），继续？', 'unsaved')) return;
+    selectFieldLayout();
+  };
+  div.appendChild(bf);
   const bm = document.createElement('button');
   bm.textContent = '机制'; bm.className = 'tab';
   bm.onclick = async () => {
@@ -281,7 +296,7 @@ function restoreSingleLayout() {
   statusEl.textContent = '已还原（未保存）';
 }
 function selectType(t) {
-  entityLayoutMode = false; mechLayoutMode = false; showMechPanel(false);
+  entityLayoutMode = false; fieldLayoutMode = false; mechLayoutMode = false; showMechPanel(false);
   curType = t; sel = null; previewImg = null;  // 清旧图，避免与新类型覆盖层短暂共存
   document.querySelectorAll('#l-types .tab').forEach(b =>
     b.classList.toggle('active', b.textContent === t));
@@ -289,9 +304,17 @@ function selectType(t) {
   buildLists(); buildCardProps(); buildProps(); refreshPreview();
 }
 function selectEntityLayout() {
-  entityLayoutMode = true; mechLayoutMode = false; sel = null; previewImg = null;
+  entityLayoutMode = true; fieldLayoutMode = false; mechLayoutMode = false; sel = null; previewImg = null;
   document.querySelectorAll('#l-types .tab').forEach(b =>
-    b.classList.toggle('active', b.textContent === '对局式神'));
+    b.classList.toggle('active', b.textContent === '式神小卡'));
+  showMechPanel(false);
+  syncLayoutFrameButtons();
+  buildLists(); buildCardProps(); buildProps(); refreshPreview();
+}
+function selectFieldLayout() {
+  entityLayoutMode = false; fieldLayoutMode = true; mechLayoutMode = false; sel = null; previewImg = null;
+  document.querySelectorAll('#l-types .tab').forEach(b =>
+    b.classList.toggle('active', b.textContent === '幻境小图'));
   showMechPanel(false);
   syncLayoutFrameButtons();
   buildLists(); buildCardProps(); buildProps(); refreshPreview();
@@ -306,7 +329,7 @@ function showMechPanel(on) {
     document.getElementById(id).style.display = on ? 'none' : '';
 }
 function selectMechLayout() {
-  entityLayoutMode = false; mechLayoutMode = true; sel = null; previewImg = null;
+  entityLayoutMode = false; fieldLayoutMode = false; mechLayoutMode = true; sel = null; previewImg = null;
   document.querySelectorAll('#l-types .tab').forEach(b =>
     b.classList.toggle('active', b.textContent === '机制'));
   showMechPanel(true);
@@ -397,6 +420,13 @@ async function refreshMechPreview() {
 function buildCardProps() {
   const div = document.getElementById('l-cardprops');
   div.innerHTML = '';
+  if (fieldLayoutMode) {
+    numRowC(div, '耐久', fieldLayoutSample.durability, true, v => {
+      fieldLayoutSample.durability = v;
+      schedulePreview();
+    }, null, 9999999999);
+    return;
+  }
   if (entityLayoutMode) {
     for (const [field, label, nonneg] of [
       ['power', '力量', true], ['health', '生命', true],
@@ -555,7 +585,8 @@ function buildLists() {
   for (const it of items) {
     const d = document.createElement('div');
     d.textContent = entityLayoutMode
-      ? ({level: '等级', combat_power: '战力'}[it.name] || disp(it.name)) : disp(it.name);
+      ? ({level: '等级', combat_power: '战力'}[it.name] || disp(it.name))
+      : (fieldLayoutMode && it.name === 'duo_frame' ? '斜方框' : disp(it.name));
     d.className = 'item'; d.dataset.key = it.name;
     d.onclick = () => { sel = it; refreshSel(); };
     ed.appendChild(d);
@@ -570,6 +601,7 @@ function refreshSel() {
 // 预览
 async function refreshPreview() {
   if (entityLayoutMode) return refreshEntityLayoutPreview();
+  if (fieldLayoutMode) return refreshFieldLayoutPreview();
   if (mechLayoutMode) return refreshMechPreview();  // 机制模式：三画布分通道刷新
   const seq = ++previewSeq;
   let r;
@@ -619,6 +651,21 @@ async function refreshEntityLayoutPreview() {
   }
   return handleLayoutPreviewResponse(r, seq);
 }
+async function refreshFieldLayoutPreview() {
+  const seq = ++previewSeq;
+  let r;
+  try {
+    r = await fetch('/api/field-portrait-preview', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({durability: fieldLayoutSample.durability,
+        layout: typeLayout()}),
+    });
+  } catch (e) {
+    if (seq === previewSeq) statusEl.textContent = '预览请求失败: ' + e;
+    return;
+  }
+  return handleLayoutPreviewResponse(r, seq);
+}
 async function handleLayoutPreviewResponse(r, seq) {
   if (seq !== previewSeq) return;  // 期间又有新调整，丢弃本次结果
   if (!r.ok) {
@@ -637,7 +684,7 @@ async function handleLayoutPreviewResponse(r, seq) {
     statusEl.textContent = (cardLayoutMode ? singleDirty : dirty) ? '● 未保存' : '';
     previewOffset = (off.length === 2 && off.every(Number.isFinite)) ? off : [0, 0];
     canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
-    const scale = entityLayoutMode ? 3 : 1;
+    const scale = (entityLayoutMode || fieldLayoutMode) ? 2 : 1;
     canvas.style.width = scale === 1 ? '' : `${img.naturalWidth * scale}px`;
     canvas.style.height = scale === 1 ? '' : `${img.naturalHeight * scale}px`;
     previewImg = img; draw(); URL.revokeObjectURL(img.src);
@@ -665,7 +712,7 @@ function draw() {
       const np = [pos[0] + e.num_offset[0], pos[1] + e.num_offset[1]];
       handle(np, sel && sel.name === name ? '#ff4' : '#f8f', 5, true);
     }
-    if (e.kind === 'duo_frame') {
+    if (e.kind === 'duo_frame' && !fieldLayoutMode) {
       // 双式神框：pos=上框底图中心；下框绿点（x 恒同上框）、内框青点（上下各自偏移）、
       // 派系标粉方块（偏移上下共通，两点同显同改）
       const dy = e.slot2_dy ?? 74;
@@ -735,7 +782,7 @@ function pick(mx, my) {
       if (near(...np)) return { sel: {kind: 'element', name},
         set: (x, y) => { e.num_offset = [x - pos[0], y - pos[1]]; } };
     }
-    if (e.kind === 'duo_frame') {
+    if (e.kind === 'duo_frame' && !fieldLayoutMode) {
       // 双式神框拖拽点（仅协战有该元素）：
       // 派系标偏移上下共通（拖任一槽位的点改共享偏移）；内框偏移上下各自；
       // 下框底图竖直对齐（只改 dy）
@@ -869,6 +916,16 @@ function buildProps() {
       selRow(div, '样式', ['1', '2', '3'], String(e.style || 2), v => e.style = parseInt(v, 10));
     }
     if (e.kind === 'duo_frame') {
+      if (fieldLayoutMode) {
+        e.back_size ??= 112;
+        numRow(div, '底图大小', e.back_size, v => e.back_size = v);
+        e.frame_size ??= 134;
+        numRow(div, '框大小', e.frame_size, v => e.frame_size = v);
+        e.frame_offset ??= [0, 0];
+        numRow(div, '框线偏移 x', e.frame_offset[0], v => { e.frame_offset[0] = v; draw(); });
+        numRow(div, '框线偏移 y', e.frame_offset[1], v => { e.frame_offset[1] = v; draw(); });
+        return;
+      }
       // 双式神框 14 参数：pos（上框底图中心，通用行已含）+ 底图大小 + 下框间距 +
       // 框大小 + 上/下内框偏移（相对各自底图中心）+ 上/下外框偏移 y（相对各自底图中心）
       // + 派系标大小/偏移（大小与派系标偏移上下两框共通；仅协战有此元素）

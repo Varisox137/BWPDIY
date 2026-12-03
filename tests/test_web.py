@@ -1531,7 +1531,7 @@ const layouts = Object.fromEntries(TYPES.map(t => [t, base()]));
 for (const t of TYPES)
   layouts[t].frame_variants = {{black: base(), blue: base(), red: base()}};
 let layoutFrameVariant = 'black', curType = '战斗';
-let entityLayoutMode = false, cardLayoutMode = null, singleLayout = null;
+let fieldLayoutMode = false, entityLayoutMode = false, cardLayoutMode = null, singleLayout = null;
 let formData = {{type: '战斗', frame_variant: 'black'}};
 function deepCopy(value) {{ return JSON.parse(JSON.stringify(value)); }}
 {functions}
@@ -1752,7 +1752,7 @@ const assert = require('node:assert');
 const TYPES = ["式神", "战斗", "法术", "形态", "幻境", "协战"];
 const FRAME_VARIANT_TYPES = new Set(TYPES.filter(t => t !== '协战'));
 let curType = '式神', cardLayoutMode = null, singleLayout = {{elements: {{}}}};
-let entityLayoutMode = false, mechLayoutMode = false, layoutFrameVariant = 'norm';
+let entityLayoutMode = false, fieldLayoutMode = false, mechLayoutMode = false, layoutFrameVariant = 'norm';
 let sel = null, previewImg = null, dirty = false, singleDirty = false;
 const base = () => ({{elements: {{power: {{kind: 'stat', field: 'power', pos: [1, 2],
   icon_size: 16, num_offset: [0, 1], font_size: 12}}}},
@@ -1798,7 +1798,7 @@ selectMechLayout();
 assert(!entityLayoutMode && mechLayoutMode);
 buildTypes();
 const tabs = typesDiv.children.filter(x => x.className === 'tab').map(x => x.textContent);
-assert.deepStrictEqual(tabs, [...TYPES, '对局式神', '机制']);
+assert.deepStrictEqual(tabs, [...TYPES, '式神小卡', '幻境小图', '机制']);
 assert(!TYPES.includes('对局式神'));
 const snapshot = deepCopy(layouts);
 layouts['战斗'].elements.power.pos = [9, 9];
@@ -1813,6 +1813,52 @@ propLabels.length = 0;
 buildProps();
 assert(propLabels.includes('底座尺寸') && propLabels.includes('勾玉尺寸'));
 assert(!propLabels.some(label => label.includes('星标')));
+console.log('OK');
+"""
+    _run_node(tmp_path, driver)
+
+
+@pytest.mark.skipif(NODE is None, reason="node 不可用")
+def test_field_portrait_layout_mode_and_props(tmp_path):
+    script = _script()
+    functions = "\n".join(_extract_js(script, decl) for decl in (
+        "function typeLayout()", "function selectFieldLayout()", "function buildProps()"))
+    driver = f"""
+const assert = require('node:assert');
+let curType = '式神', entityLayoutMode = false, fieldLayoutMode = false, mechLayoutMode = false;
+let cardLayoutMode = null, singleLayout = null, sel = null, previewImg = null;
+const layouts = {{'幻境小图': {{elements: {{
+  duo_frame: {{kind: 'duo_frame', pos: [91, 91], back_size: 112,
+    frame_size: 134, frame_offset: [0, -2]}},
+  durability: {{kind: 'stat', field: 'durability', pos: [119, 119],
+    icon_size: 70, num_offset: [1, 3], font_size: 52}}
+}}}}}};
+const SIGNED_STATS = [];
+function showMechPanel() {{}}
+function syncLayoutFrameButtons() {{}}
+function buildLists() {{}}
+function buildCardProps() {{}}
+function refreshPreview() {{}}
+function draw() {{}}
+function disp(key) {{ return key; }}
+function title(text) {{ return {{text}}; }}
+const labels = [];
+function numRow(div, label) {{ labels.push(label); }}
+function element(tag) {{ return {{tag, children: [], style: {{}}, textContent: '',
+  appendChild(child) {{ this.children.push(child); }} }}; }}
+const props = element('div');
+const document = {{getElementById: () => props, querySelectorAll: () => [], createElement: element}};
+{functions}
+selectFieldLayout();
+assert(fieldLayoutMode && !entityLayoutMode && !mechLayoutMode);
+assert.strictEqual(typeLayout(), layouts['幻境小图']);
+sel = {{kind: 'element', name: 'duo_frame'}};
+labels.length = 0; buildProps();
+assert.deepStrictEqual(labels, ['位置 x', '位置 y', '底图大小', '框大小', '框线偏移 x', '框线偏移 y']);
+sel = {{kind: 'element', name: 'durability'}};
+labels.length = 0; buildProps();
+assert(labels.includes('位置 x') && labels.includes('图标尺寸') && labels.includes('字号'));
+assert(!labels.some(label => label.includes('派系') || label.includes('高光')));
 console.log('OK');
 """
     _run_node(tmp_path, driver)
@@ -1852,7 +1898,7 @@ def test_entity_layout_list_fixed_order(tmp_path):
     disp_map = script[script.index("const DISP ="):script.index("function disp(k)")]
     driver = f"""
 const assert = require('node:assert');
-let entityLayoutMode = true, mechLayoutMode = false;
+let fieldLayoutMode = false, entityLayoutMode = true, mechLayoutMode = false;
 const stat = (x) => ({{kind: 'stat', pos: [x, 100]}});
 const layouts = {{'对局式神': {{
   elements: {{
@@ -1896,7 +1942,7 @@ def test_entity_art_window_pick_drag_draw_and_props(tmp_path):
     ))
     driver = f"""
 const assert = require('node:assert');
-let entityLayoutMode = true, mechLayoutMode = false, cardLayoutMode = null;
+let fieldLayoutMode = false, entityLayoutMode = true, mechLayoutMode = false, cardLayoutMode = null;
 let sel = null, previewImg = null, previewOffset = [0, 0], dirty = false, scheduled = 0;
 const normal = {{elements: {{}}, text_regions: {{desc: {{center: [1, 2], width: 3, height: 4}}}}}};
 const entity = {{version: 2, elements: {{}}, art_window: {{center: [48, 72], width: 84,
@@ -1963,13 +2009,13 @@ def test_entity_layout_preview_native_size_and_scaled_mouse(tmp_path):
     ))
     driver = f"""
 const assert = require('node:assert');
-let entityLayoutMode = true, mechLayoutMode = false, cardLayoutMode = null;
+let fieldLayoutMode = false, entityLayoutMode = true, mechLayoutMode = false, cardLayoutMode = null;
 let previewSeq = 0, dirty = false, singleDirty = false, layoutFrameVariant = 'norm';
 let previewImg = null, previewOffset = [0, 0];
 const entityLayoutSample = {{level: 2, level_color: 'yellow', power: 2, health: 5, combat_power: 1, shield: -1}};
 const layouts = {{'对局式神': {{elements: {{}}}}}};
 const canvas = {{width: 0, height: 0, style: {{}},
-  getBoundingClientRect: () => ({{left: 10, top: 20, width: 288, height: 432}})}};
+  getBoundingClientRect: () => ({{left: 10, top: 20, width: 192, height: 288}})}};
 const statusEl = {{textContent: ''}};
 const requests = [];
 function typeLayout() {{ return layouts['对局式神']; }}
@@ -1998,9 +2044,9 @@ let activeAsk = null;
   }});
   assert.strictEqual(canvas.width, 96);
   assert.strictEqual(canvas.height, 144);
-  assert.strictEqual(canvas.style.width, '288px');
-  assert.strictEqual(canvas.style.height, '432px');
-  assert.deepStrictEqual(mousePos({{clientX: 154, clientY: 236}}), [48, 72]);
+  assert.strictEqual(canvas.style.width, '192px');
+  assert.strictEqual(canvas.style.height, '288px');
+  assert.deepStrictEqual(mousePos({{clientX: 106, clientY: 164}}), [48, 72]);
   console.log('OK');
 }})().catch(e => {{ console.error(e); process.exit(1); }});
 """
@@ -2020,7 +2066,7 @@ def test_entity_layout_sample_stat_inputs(tmp_path):
     ))
     driver = f"""
 const assert = require('node:assert');
-let entityLayoutMode = true, cardLayoutMode = null, scheduled = 0;
+let fieldLayoutMode = false, entityLayoutMode = true, cardLayoutMode = null, scheduled = 0;
 function schedulePreview() {{ scheduled++; }}
 function element(tag) {{ return {{tag, children: [], textContent: '', value: '', style: {{}},
   appendChild(child) {{ this.children.push(child); }} }}; }}
@@ -2071,7 +2117,7 @@ def test_layout_burst_status_and_entity_counter_props_drag_and_order(tmp_path):
     disp_map = script[script.index("const DISP ="):script.index("function disp(k)")]
     driver = f"""
 const assert = require('node:assert');
-let entityLayoutMode = false, mechLayoutMode = false, cardLayoutMode = null;
+let fieldLayoutMode = false, entityLayoutMode = false, mechLayoutMode = false, cardLayoutMode = null;
 let curType = '战斗', sel = null, dirty = false, scheduled = 0;
 const SIGNED_STATS = ['power+', 'health+', 'shield+'];
 const layouts = {{
@@ -2222,7 +2268,7 @@ def test_layout_burst_signed_sample_request_without_dirty(tmp_path):
     ))
     driver = f"""
 const assert = require('node:assert');
-let entityLayoutMode = false, mechLayoutMode = false, cardLayoutMode = null;
+let fieldLayoutMode = false, entityLayoutMode = false, mechLayoutMode = false, cardLayoutMode = null;
 let curType = '战斗', cardOverrides = {{}}, cDirty = false, dirty = false, scheduled = 0;
 let formData = null;
 const samples = {{'战斗': {{name: '样卡', level: 1, shikigami: '所属', description: ''}}}};
@@ -2292,7 +2338,7 @@ def test_layout_entity_counter_samples_and_requests_without_dirty(tmp_path):
     ))
     driver = f"""
 const assert = require('node:assert');
-let entityLayoutMode = true, cardLayoutMode = null, dirty = false, scheduled = 0, previewSeq = 0;
+let fieldLayoutMode = false, entityLayoutMode = true, cardLayoutMode = null, dirty = false, scheduled = 0, previewSeq = 0;
 let layoutFrameVariant = 'red';
 const layout = {{version: 2, elements: {{energy: {{kind: 'counter', pos: [82, 18]}},
   defeated: {{kind: 'counter', pos: [48, 66]}}}}, art_window: {{center: [48, 72]}}}};
@@ -2397,7 +2443,7 @@ def test_layout_preview_slow_success_rechecks_seq_and_defers_status(tmp_path):
     driver = f"""
 const assert = require('node:assert');
 let previewSeq = 1, cardLayoutMode = false, singleDirty = false, dirty = false;
-let entityLayoutMode = false;
+let fieldLayoutMode = false, entityLayoutMode = false;
 const statusEl = {{textContent: '当前状态'}};
 const currentImage = {{id: 'current'}};
 let previewImg = currentImage, previewOffset = [7, 8], draws = 0;
@@ -4062,7 +4108,7 @@ def test_layout_status_sample_select_only_changes_preview(tmp_path):
     build = _extract_js(_script(), "function buildCardProps()")
     driver = f"""
 const assert = require('node:assert');
-let entityLayoutMode = false, mechLayoutMode = false, cardLayoutMode = null;
+let fieldLayoutMode = false, entityLayoutMode = false, mechLayoutMode = false, cardLayoutMode = null;
 let curType = '战斗', scheduled = 0, dirty = false;
 const samples = {{战斗: {{name: '样卡', level: 1}}}};
 const cardOverrides = {{}};

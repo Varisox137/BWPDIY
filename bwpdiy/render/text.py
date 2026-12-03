@@ -1,9 +1,9 @@
 """文本层：矩形文本区排版（自动换行、逐行居中、字号递减适配、掩膜墨迹避让、关键字异色、内嵌图标）。
 
-卡牌可选 smart/wrap/off：smart 独立开头纯关键字短句并比较条件类候选断行；
-全局先选最少行数，再选该行数字号带内的最大字号（n 行下限=max(全局下限, 最大字号-2n)）；
-同字号/行数再比较语义与断行美观，最终缩窄临时文本区均衡行长，不增加断行罚项或修改布局；
-wrap 仅自动换行与字号适配；off 仅显式分行、固定最大字号。通用文本与机制缺省 wrap。
+卡牌可选 smart/off（旧 wrap 为 smart 兼容别名）：smart 独立开头纯关键字短句并比较条件类候选断行；
+全局优先最大字号，20/16/12 及以下分别要求至少 4/5/6 行；同字号再比较语义与断行美观，
+最终缩窄临时文本区均衡行长，不增加断行罚项或修改布局；off 仅显式分行，可指定字号。
+所有公开排版入口至少保留 4px 四边内边距。
 描述行间空白随实际字号取字高的 1/3；换行与水平居中按整行文字掩膜的最紧边界测宽，
 段内 advance/字距保持不变。
 
@@ -515,22 +515,27 @@ def _candidate_score(lines, font, region, lib, icon_variant, inline_faction_styl
     return len(lines), -semantic_breaks, *penalties, imbalance, candidate_index
 
 
-def _line_font_range(region: dict, line_count: int) -> tuple[int, int]:
-    """smart 的 n 行字号带：每多一行允许再降 2px，但不越过全局下限。"""
-    max_size, min_size = region["font_range"]
-    return max_size, max(min_size, max_size - 2 * line_count)
+def _minimum_line_count(size: int) -> int:
+    """小字号仅在内容需要足够行数时使用，避免为压缩行数而把文字缩得过小。"""
+    if size <= 12:
+        return 6
+    if size <= 16:
+        return 5
+    if size <= 20:
+        return 4
+    return 1
 
 
 def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
          row_runs: dict | None, icon_variant: str | None = None,
-         inline_faction_style: int = 1, text_layout: str = "wrap"):
-    """smart 行数优先、字号其次；各自行数只在对应字号带内比较。wrap 保持最大字号优先。"""
+         inline_faction_style: int = 1, text_layout: str = "smart"):
+    """字号尽可能大优先；同字号再比较语义与断行美观，小字号另设最低行数。"""
     candidates = (_smart_candidates(items) if text_layout == "smart"
                   else [(items, 0, False, 0)])
     max_size, min_size = region["font_range"]
     acx = region["center"][0] + region.get("center_offset", [0, 0])[0]
 
-    def best_at_size(size, target_region=region):
+    def best_at_size(size, target_region=region, minimum_lines=1):
         font = lib.font(target_region["font"], size)
         max_dy = int(_line_height(font, target_region.get("_line_gap")) / 2)
         for dy in range(0, max_dy + 1):
@@ -540,7 +545,8 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
                                         dy=dy, lib=lib, icon_variant=icon_variant,
                                         inline_faction_style=inline_faction_style,
                                         aesthetic=text_layout == "smart")
-                if lines is not None and all(abs(cx - acx) < 1e-6 for _, cx, _ in lines):
+                if (lines is not None and len(lines) >= minimum_lines
+                        and all(abs(cx - acx) < 1e-6 for _, cx, _ in lines)):
                     score = _candidate_score(
                         lines, font, target_region, lib, icon_variant, inline_faction_style,
                         semantic_breaks, keyword_first, index)
@@ -550,7 +556,7 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
         return None
 
     def balanced(fitted):
-        """smart 最终字号不变，缩窄临时文本区至行数即将增加的上一档，均衡各行长度。"""
+        """最终字号不变，缩窄临时文本区至行数即将增加的上一档，均衡各行长度。"""
         font, lines = fitted
         if text_layout != "smart" or len(lines) < 2:
             return fitted
@@ -573,18 +579,16 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
         return best
 
     if text_layout == "smart":
-        best_by_line_count = {}
+        for size in range(max_size, min_size - 1, -1):
+            fitted = best_at_size(size, minimum_lines=_minimum_line_count(size))
+            if fitted is not None:
+                return balanced(fitted)
+        # 极小文本框可能没有任何满足最低行数的解；仍给出最大字号的可读结果。
         for size in range(max_size, min_size - 1, -1):
             fitted = best_at_size(size)
-            if fitted is None:
-                continue
-            line_count = len(fitted[1])
-            _, allowed_min = _line_font_range(region, line_count)
-            if size >= allowed_min and line_count not in best_by_line_count:
-                best_by_line_count[line_count] = fitted
-        if not best_by_line_count:
-            return None
-        return balanced(best_by_line_count[min(best_by_line_count)])
+            if fitted is not None:
+                return balanced(fitted)
+        return None
 
     for size in range(max_size, min_size - 1, -1):
         fitted = best_at_size(size)
@@ -593,9 +597,20 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
     return None
 
 
-def _explicit_layout(items, region, lib):
-    """off：最大字号、仅显式分行；保留逐行水平居中与文本块竖直居中。"""
-    font = lib.font(region["font"], region["font_range"][0])
+def _padded_region(region: dict) -> dict:
+    """公开排版入口统一保留至少 4px 四边内边距，不修改调用方布局。"""
+    padding = min(max(4, region.get("padding", 0)),
+                  region["width"] / 2, region["height"] / 2)
+    return dict(region, width=max(0, region["width"] - 2 * padding),
+                height=max(0, region["height"] - 2 * padding), padding=0)
+
+
+def _explicit_layout(items, region, lib, font_size=None):
+    """off：指定或最大字号、仅显式分行；保留逐行水平居中与文本块竖直居中。"""
+    size = region["font_range"][0] if font_size is None else font_size
+    if isinstance(size, bool) or not isinstance(size, int) or not 1 <= size <= 8192:
+        raise ValueError("text_font_size 必须是 1–8192 的整数")
+    font = lib.font(region["font"], size)
     paragraphs, _ = _split_paragraphs(items)
     cx, cy = region["center"]
     ox, oy = region.get("center_offset", [0, 0])
@@ -607,18 +622,22 @@ def _explicit_layout(items, region, lib):
 
 def fit_in_region(text: str, region: dict, lib: AssetLibrary,
                   obstacle_mask: Image.Image | None = None,
-                  icon_variant: str | None = None, text_layout: str = "wrap"):
+                  icon_variant: str | None = None, text_layout: str = "smart",
+                  text_font_size: int | None = None):
     """按 text_layout 排版，返回 (font, [(行文本, cx, cy)])；适配失败返回 None。
 
-    缺省 wrap 保持通用旧行为；smart 增加卡牌语义候选；off 仅显式分行且不缩字号。
-    [[关键字]] 与 #xx 图标标记在排版前剥离（宽度按可见内容计），返回纯文本行。
+    smart 为默认智能排版；旧 wrap 作为 smart 别名保留；off 仅显式分行且不缩字号，
+    可用 text_font_size 覆盖文本区最大字号。[[关键字]] 与 #xx 标记在排版前剥离。
     """
     if text_layout not in TEXT_LAYOUT_MODES:
         raise ValueError(f"未知 text_layout 模式: {text_layout!r}")
+    if text_layout == "wrap":
+        text_layout = "smart"
+    region = _padded_region(region)
     text = _normalize_newlines(text)
     items = parse_items(text)
     if text_layout == "off":
-        fitted = _explicit_layout(items, region, lib)
+        fitted = _explicit_layout(items, region, lib, text_font_size)
     else:
         row_runs = mask_row_runs(obstacle_mask) if obstacle_mask is not None else None
         fitted = _fit(items, region, lib, row_runs, icon_variant,
@@ -633,15 +652,19 @@ def draw_region(canvas: Image.Image, lib: AssetLibrary, text: str,
                 region: dict, obstacle_mask: Image.Image | None = None,
                 fill=TEXT_FILL, keyword_fill=None,
                 icon_variant: str | None = None,
-                inline_faction_style: int = 1, text_layout: str = "wrap") -> Image.Image:
+                inline_faction_style: int = 1, text_layout: str = "smart",
+                text_font_size: int | None = None) -> Image.Image:
     """排版并绘制文本。[[关键字]] 段用 keyword_fill 异色绘制（None 时与正文同色）；
-    #xx 代码绘制为行内小图标；text_layout 三态口径同 fit_in_region。"""
+    #xx 代码绘制为行内小图标；text_layout 口径同 fit_in_region。"""
     if text_layout not in TEXT_LAYOUT_MODES:
         raise ValueError(f"未知 text_layout 模式: {text_layout!r}")
+    if text_layout == "wrap":
+        text_layout = "smart"
+    region = _padded_region(region)
     text = _normalize_newlines(text)
     items = parse_items(text)
     if text_layout == "off":
-        fitted = _explicit_layout(items, region, lib)
+        fitted = _explicit_layout(items, region, lib, text_font_size)
     else:
         row_runs = mask_row_runs(obstacle_mask) if obstacle_mask is not None else None
         fitted = _fit(items, region, lib, row_runs, icon_variant, inline_faction_style,
@@ -651,7 +674,7 @@ def draw_region(canvas: Image.Image, lib: AssetLibrary, text: str,
         lines = _layout_at_size(items, font, region, region["wrap"], row_runs,
                                 lib=lib, icon_variant=icon_variant,
                                 inline_faction_style=inline_faction_style)
-        if lines is None:  # 强排兜底：nowrap 超宽，或 wrap 最小字号仍排不下（含障碍封死）
+        if lines is None:  # 强排兜底：nowrap 超宽，或最小字号仍排不下（含障碍封死）
             lines = [(items, region["center"][0], region["center"][1])]
         fitted = (font, lines)
     font, lines = fitted

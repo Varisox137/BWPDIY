@@ -63,9 +63,11 @@ def _anchor_x(assets_dir, card_type: str) -> int:
 
 
 def test_render_with_layout_override(assets_dir, sample_art):
+    import copy
     from bwpdiy.render.layout import load_layouts, get_type_layout
     layouts = load_layouts(assets_dir)
     tl = get_type_layout(layouts, "法术")
+    original = copy.deepcopy(tl)
     # 布局坐标为卡面空间（x 原点 = 归一化牌框左缘），原 512 画布值 256 相应平移
     tl["elements"]["rarity"]["pos"] = [256 - _anchor_x(assets_dir, "法术"), 200]
     card = {"type": "法术", "name": "sample_art", "rarity": "R",
@@ -76,6 +78,7 @@ def test_render_with_layout_override(assets_dir, sample_art):
     # 覆盖生效判别：稀有度双标移入牌框内部，裁剪 bbox 不变但像素必变
     assert moved.size == default.size
     assert list(moved.getdata()) != list(default.getdata())
+    assert tl["text_regions"] == original["text_regions"]
 
 
 def test_burst_position_is_independent_of_level_without_card_level(assets_dir, sample_art):
@@ -638,7 +641,9 @@ def _render_card_reference(card, assets_dir, crop, layout=None):
         canvas = draw_region(canvas, lib, card["description"], regions["desc"],
                              obstacle_mask=obstacle_mask, fill=desc_fill,
                              keyword_fill=kw_fill, icon_variant=variant,
-                             text_layout=card.get("text_layout", "smart"))
+                             inline_faction_style=card.get("inline_faction_style", 1),
+                             text_layout=card.get("text_layout", "smart"),
+                             text_font_size=card.get("text_font_size"))
     for elem_name, elem in stat_elems:
         canvas = render_element(canvas, lib, elem_name, elem, card, ctx,
                                 stat_part="number")

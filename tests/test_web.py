@@ -644,6 +644,7 @@ const EVOLVE_TYPES = new Set(['战斗', '法术', '形态', '幻境']);
 const NONNEG_TYPES = new Set(['式神', '形态', '幻境']);
 const STATS_BY_TYPE = {{法术: ['power+', 'health+']}};
 const STAT_MATRIX = {{法术: {{'power+': '力量+', 'health+': '生命+'}}}};
+function textLayoutRow() {{}}
 {build_card}
 {build_mech}
 function inlineControl() {{ return labels.find(row => row.label === '内嵌派系样式'); }}
@@ -693,6 +694,12 @@ for (const mode of ['smart', 'wrap', 'off']) {{
 for (const mode of ['auto', false, 1, null]) {{
   assert(validateCardJS({{...card, text_layout: mode}}).some(e => e.includes('text_layout')));
 }}
+for (const size of [1, 24, 128]) {{
+  assert.deepStrictEqual(validateCardJS({{...card, text_layout: 'off', text_font_size: size}}), []);
+}}
+for (const size of [0, 129, 1.5, true, '24']) {{
+  assert(validateCardJS({{...card, text_font_size: size}}).some(e => e.includes('text_font_size')));
+}}
 console.log('OK');
 """
     _run_node(tmp_path, driver)
@@ -700,15 +707,17 @@ console.log('OK');
 
 @pytest.mark.skipif(NODE is None, reason="node 不可用")
 def test_text_layout_control_follows_marker_and_preserves_value(tmp_path):
-    """扩展控件若重建表单时丢值或错误删值，会改变用户未保存的排版选择。"""
-    build_card = _extract_js(_script(), "function buildForm()")
+    """自动排版为复选框；关闭时同排显示字号，切换不丢已输入字号。"""
+    script = _script()
+    build_card = _extract_js(script, "function buildForm()")
+    layout_row = _extract_js(script, "function textLayoutRow(div)")
     driver = f"""
 const assert = require('node:assert');
 let activeAsk = null, cDirty = false;
 let formData = {{type: '法术', name: '测试', level: 1, rarity: 'R', shikigami: '山风',
-                description: '贯通。', text_layout: 'off'}};
+                description: '贯通。', text_layout: 'off', text_font_size: 18}};
 const extOptions = {{marker: false, layout: false}};
-const controls = [], events = [];
+const events = [];
 function element(tag) {{ return {{tag, children: [], style: {{}}, textContent: '', value: '',
   set innerHTML(value) {{ if (value === '') this.children = []; }},
   appendChild(child) {{ this.children.push(child); return child; }} }}; }}
@@ -716,7 +725,7 @@ const div = element('div');
 const document = {{getElementById: () => div, createElement: tag => {{
   if (tag === 'textarea') events.push('description');
   return element(tag);
-}}}};
+}}, createTextNode: text => ({{text}})}};
 function syncCardFrameButtons() {{}}
 function infoRow() {{}}
 function textRow() {{}}
@@ -728,12 +737,10 @@ function numRowC() {{}}
 function artRow() {{}}
 function isMainShikigami() {{ return false; }}
 function rarityOptions() {{ return ['R']; }}
-function selRowC(div, label, opts, val, set) {{
-  controls.push({{label, opts, val, set}}); events.push(label);
-}}
+function selRowC() {{}}
 function showFormErrors() {{}}
 function validateCardJS() {{ return []; }}
-function afterEdit() {{}}
+function afterEdit(rebuild) {{ if (rebuild) events.push('rebuild'); }}
 function undoAll() {{}}
 function undoLast() {{}}
 function saveCard() {{}}
@@ -742,21 +749,39 @@ const EVOLVE_TYPES = new Set(['战斗', '法术', '形态', '幻境']);
 const NONNEG_TYPES = new Set(['式神', '形态', '幻境']);
 const STATS_BY_TYPE = {{法术: ['power+', 'health+']}};
 const STAT_MATRIX = {{法术: {{'power+': '力量+', 'health+': '生命+'}}}};
+{layout_row}
 {build_card}
-function layoutControl() {{ return controls.find(row => row.label === '自动排版'); }}
+function find(node, id) {{
+  if (node.id === id) return node;
+  for (const child of node.children || []) {{
+    const found = find(child, id);
+    if (found) return found;
+  }}
+  return null;
+}}
 buildForm();
-assert.strictEqual(layoutControl(), undefined);
+assert.strictEqual(find(div, 'c-auto-layout'), null);
 assert.strictEqual(formData.text_layout, 'off');
 extOptions.marker = true;
-controls.length = 0; events.length = 0;
 buildForm();
-assert.deepStrictEqual(layoutControl().opts, ['smart', 'wrap', 'off']);
-assert.strictEqual(layoutControl().val, 'off');
-assert(events.indexOf('自动排版') < events.indexOf('description'));
-layoutControl().set('smart');
+let auto = find(div, 'c-auto-layout');
+let size = find(div, 'c-text-font-size');
+assert.strictEqual(auto.checked, false);
+assert.strictEqual(size.value, 18);
+size.value = '20'; size.onchange();
+assert.strictEqual(formData.text_font_size, 20);
+auto.checked = true; auto.onchange();
 assert.strictEqual(formData.text_layout, undefined);
-layoutControl().set('wrap');
-assert.strictEqual(formData.text_layout, 'wrap');
+buildForm();
+assert.strictEqual(find(div, 'c-auto-layout').checked, true);
+assert.strictEqual(find(div, 'c-text-font-size'), null);
+find(div, 'c-auto-layout').checked = false;
+find(div, 'c-auto-layout').onchange();
+assert.strictEqual(formData.text_layout, 'off');
+buildForm();
+assert.strictEqual(find(div, 'c-text-font-size').value, 20);
+formData.text_layout = 'wrap'; buildForm();
+assert.strictEqual(find(div, 'c-auto-layout').checked, true);
 console.log('OK');
 """
     _run_node(tmp_path, driver)
@@ -3963,6 +3988,7 @@ const NONNEG_TYPES = new Set(['式神', '形态', '幻境']);
 const FACTIONS = ['红莲'];
 const STATS_BY_TYPE = {{式神: ['power', 'health']}};
 const STAT_MATRIX = {{式神: {{power: '力量', health: '生命'}}}};
+function textLayoutRow() {{}}
 {build}
 buildForm();
 assert.strictEqual(artRows.length, 0);

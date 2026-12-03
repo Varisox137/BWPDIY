@@ -72,7 +72,7 @@ artwork:
 4. 描述文本自动排版并避让角标碰撞轮廓。
 5. 最后绘制数值与爆能数字，按全部可见元素的透明边界紧致导出。
 
-等级为底座、觉醒星、纯色圆、勾玉四层；数字与符号使用五色位图。描述支持 `[[关键字]]`、`#xx` 内嵌图标、行首标点避让和 `text_layout=smart/wrap/off`。
+等级为底座、觉醒星、纯色圆、勾玉四层；数字与符号使用五色位图。描述支持 `[[关键字]]`、`#xx` 内嵌图标、行首标点避让和 `text_layout=smart/off`（旧 `wrap` 为 smart 别名）；关闭自动排版时可用 `text_font_size` 指定字号。
 
 `render_card/render_entity/render_portrait` 支持 `width/height` 原生重绘，不是默认成品二次缩放。`render_mechanism` 另支持 `chars_per_line/font_scale`，框高随内容变化。接口和尺寸规则见 `docs/integration.md`。
 

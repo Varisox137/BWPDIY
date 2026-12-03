@@ -25,7 +25,7 @@ def test_line_width_uses_tight_text_mask_and_avoids_unneeded_wrap(assets_dir):
     tight_width = ink[2] - ink[0]
     assert tight_width < font36.getlength(text)
     assert _line_width(parse_items(text), font36, {}) == tight_width
-    region = rect_region(0, 0, math.ceil(tight_width) + 1, 200, font_range=[36, 36])
+    region = rect_region(0, 0, math.ceil(tight_width) + 9, 200, font_range=[36, 36])
     font, lines = fit_in_region(text, region, lib)
     assert font.size == 36
     assert [line for line, _, _ in lines] == [text]
@@ -110,14 +110,12 @@ def test_smart_balances_line_lengths_by_narrowing_temporary_region(assets_dir):
     assert font.size == 36
     assert [line for line, _, _ in lines] == ["甲乙丙丁戊", "己庚辛壬癸"]
     assert region["width"] == original_width
-    _, wrapped = fit_in_region("甲乙丙丁戊己庚辛壬癸", region, lib, text_layout="wrap")
-    assert [line for line, _, _ in wrapped] == ["甲乙丙丁戊己", "庚辛壬癸"]
 
 
 def test_smart_wrap_keeps_highlight_on_one_line_without_extra_line(assets_dir):
     lib = AssetLibrary(assets_dir)
     font36 = lib.font("desc", 36)
-    region = rect_region(0, 0, math.ceil(font36.getlength("甲乙丙")) + 1, 200,
+    region = rect_region(0, 0, math.ceil(font36.getlength("甲乙丙")) + 9, 200,
                          font_range=[36, 36])
     font, lines = fit_in_region("甲乙[[丙丁]]戊", region, lib, text_layout="smart")
     assert font.size == 36
@@ -673,33 +671,25 @@ def test_smart_balancing_does_not_force_conditional_break(assets_dir):
     region = rect_region(100, 100, 100 + width, 300)
     text = "甲。条件：造成伤害"
     smart = fit_in_region(text, region, lib, text_layout="smart")
-    wrap = fit_in_region(text, region, lib, text_layout="wrap")
     assert [line[0] for line in smart[1]] == ["甲。条件：", "造成伤害"]
-    assert [line[0] for line in wrap[1]] == ["甲。条件：造成伤", "害"]
 
 
-def test_smart_line_count_font_ranges_limit_shrinking():
-    """行数优先不等于任意缩小：每种行数只允许自己的字号带。"""
-    from bwpdiy.render.text import _line_font_range
-    region = {"font_range": [24, 12]}
-    assert _line_font_range(region, 1) == (24, 22)
-    assert _line_font_range(region, 2) == (24, 20)
-    assert _line_font_range(region, 3) == (24, 18)
-    assert _line_font_range(region, 20) == (24, 12)
+def test_smart_small_fonts_require_minimum_line_counts():
+    """小字号只在文本确实需要足够行数时使用，避免为少行而缩得过小。"""
+    from bwpdiy.render.text import _minimum_line_count
+    assert [_minimum_line_count(size) for size in (24, 21, 20, 17, 16, 13, 12, 8)] == [
+        1, 1, 4, 4, 5, 5, 6, 6]
 
 
-def test_short_text_slightly_shrinks_to_remove_orphan_last_line(assets_dir):
-    """智能模式可小一级消除孤行；wrap 保持旧行为，不为减少行数主动缩字号。"""
+def test_smart_prioritizes_larger_font_over_fewer_lines(assets_dir):
+    """智能模式不再为消除孤行而主动缩小字号。"""
     lib = AssetLibrary(assets_dir)
     region = rect_region(0, 0, 250, 300, font_range=[24, 12])
     text = "对一个式神造成3点伤害"
     fitted = fit_in_region(text, region, lib, text_layout="smart")
     assert fitted is not None
-    assert fitted[0].size == 23
-    assert [line[0] for line in fitted[1]] == [text]
-    wrapped = fit_in_region(text, region, lib, text_layout="wrap")
-    assert wrapped is not None
-    assert wrapped[0].size == 24 and len(wrapped[1]) == 2
+    assert fitted[0].size == 24
+    assert len(fitted[1]) == 2
 
 
 def test_short_text_keeps_max_size_when_shrinking_cannot_remove_a_line(assets_dir):
@@ -711,15 +701,14 @@ def test_short_text_keeps_max_size_when_shrinking_cannot_remove_a_line(assets_di
     assert fitted[0].size == 24
 
 
-def test_text_layout_wrap_disables_only_semantic_layout(assets_dir):
-    """wrap 若仍走智能候选，会错误拆分纯关键字首句。"""
+def test_text_layout_wrap_is_legacy_smart_alias(assets_dir):
+    """旧 wrap 数据仍可读，但排版行为与智能模式一致。"""
     lib = AssetLibrary(assets_dir)
     region = rect_region(100, 100, 400, 300)
     text = "贯通，连击。随后造成2点伤害。"
     smart = fit_in_region(text, region, lib, text_layout="smart")
     wrap = fit_in_region(text, region, lib, text_layout="wrap")
-    assert smart[1][0][0] == "贯通，连击"
-    assert wrap != smart
+    assert wrap == smart
 
 
 def test_text_layout_off_uses_explicit_lines_and_max_font(assets_dir):
@@ -731,6 +720,27 @@ def test_text_layout_off_uses_explicit_lines_and_max_font(assets_dir):
     font, lines = fitted
     assert font.size == 36
     assert [line[0] for line in lines] == ["甲乙丙丁", "戊己"]
+
+
+def test_text_layout_off_supports_custom_font_size(assets_dir):
+    lib = AssetLibrary(assets_dir)
+    region = rect_region(100, 100, 220, 300)
+    fitted = fit_in_region("甲乙丙丁\n戊己", region, lib,
+                           text_layout="off", text_font_size=18)
+    assert fitted is not None
+    assert fitted[0].size == 18
+    assert [line[0] for line in fitted[1]] == ["甲乙丙丁", "戊己"]
+
+
+def test_description_region_has_minimum_four_pixel_padding(assets_dir):
+    """可用宽度等于文字墨迹加 7px 时，两侧各 4px 内边距会迫使文字换行。"""
+    from bwpdiy.render.text import _line_width, parse_items
+    lib = AssetLibrary(assets_dir)
+    font = lib.font("desc", 36)
+    ink_width = math.ceil(_line_width(parse_items("甲乙"), font, {}))
+    fitted = fit_in_region("甲乙", rect_region(0, 0, ink_width + 7, 200), lib)
+    assert fitted is not None
+    assert [line[0] for line in fitted[1]] == ["甲", "乙"]
 
 
 def test_text_layout_rejects_unknown_mode(assets_dir):

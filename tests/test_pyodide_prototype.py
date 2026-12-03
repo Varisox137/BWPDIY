@@ -69,10 +69,22 @@ def test_initial_form_is_neutral_and_tutorial_last_step_has_no_next():
         if attrs.get("id") == "width":
             assert attrs.get("value", "") == ""
             continue
+        if attrs.get("data-card") == "text_font_size":
+            assert attrs.get("value") == "24"
+            continue
         maximum = float(attrs["max"]) if "max" in attrs else None
         minimum = float(attrs["min"]) if "min" in attrs else None
         expected = "-1" if maximum is not None and maximum <= 0 else "1" if minimum is not None and minimum > 0 else "0"
         assert attrs.get("value") == expected, attrs
+
+    auto_layout = next(item for item in parser.inputs if item.get("data-card") == "auto_layout")
+    assert auto_layout["type"] == "checkbox" and "checked" in auto_layout
+    assert not any(item["attrs"].get("data-card") == "text_layout" for item in parser.selects)
+    font_size = next(item for item in parser.inputs if item.get("data-card") == "text_font_size")
+    assert font_size["type"] == "number" and font_size["min"] == "1" and font_size["max"] == "128"
+    app = (PROTOTYPE_DIR / "app.js").read_text(encoding="utf-8")
+    assert 'values.auto_layout === false' in app
+    assert 'card.text_font_size = numberValue(values.text_font_size)' in app
 
     tutorial = (PROTOTYPE_DIR / "tutorial.js").read_text(encoding="utf-8")
     assert "tutorialNext.hidden = tutorialStep === TUTORIAL_STEPS.length - 1;" in tutorial

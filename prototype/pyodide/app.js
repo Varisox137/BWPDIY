@@ -207,7 +207,11 @@ function readUiState() {
 
 function applyUiState(state) {
   if (!state || typeof state !== "object") return;
-  setGroup("[data-card]", state.card);
+  const card = {...state.card};
+  if (!("auto_layout" in card) && "text_layout" in card) {
+    card.auto_layout = card.text_layout !== "off";
+  }
+  setGroup("[data-card]", card);
   setGroup("[data-art]", state.artwork);
   setGroup("[data-portrait]", state.portrait);
   setGroup("[data-state]", state.entity);
@@ -343,6 +347,8 @@ function updateTypeFields() {
   }
   const mechanismFrame = document.querySelector('[data-mech="frame"]').value;
   document.querySelector('[data-mech="badge"]').closest("label").hidden = mechanismFrame !== "seal";
+  document.getElementById("text-font-size-row").hidden =
+    document.querySelector('[data-card="auto_layout"]').checked;
   setRendering(document.body.dataset.rendering === "true");
 }
 
@@ -380,7 +386,9 @@ function cardPayload(values) {
   const card = {type, name: values.name, id: values.id, version_date: values.version_date,
     level_color: values.level_color, frame_variant: values.frame_variant,
     special_type: values.special_type, description: values.description,
-    text_layout: values.text_layout, inline_faction_style: numberValue(values.inline_faction_style)};
+    text_layout: values.auto_layout === false ? "off" : "smart",
+    inline_faction_style: numberValue(values.inline_faction_style)};
+  if (values.auto_layout === false) card.text_font_size = numberValue(values.text_font_size);
   const level = numberValue(values.level);
   if (level) card.level = level;
   if (type === "式神") {
@@ -470,6 +478,7 @@ document.querySelector('[data-card="type"]').addEventListener("change", event =>
 });
 document.querySelector('[data-mech="frame"]').addEventListener("change", updateTypeFields);
 document.querySelector('[data-card="evolve"]').addEventListener("change", updateTypeFields);
+document.querySelector('[data-card="auto_layout"]').addEventListener("change", updateTypeFields);
 
 const SYNTAX_INSERTS = [
   ["关键字", "[[关键字]]"], ["换行", "\n"], ["力量", "#ll"], ["生命", "#sm"],

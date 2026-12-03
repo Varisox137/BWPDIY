@@ -39,7 +39,7 @@ FACTION_STYLES = (1, 2, 3)
 TEXT_LAYOUT_MODES = ("smart", "wrap", "off")
 
 _COMMON_FIELDS = ("type", "name", "id", "description", "version_date", "inline_faction_style",
-                  "text_layout")
+                  "text_layout", "text_font_size")
 _SHIKIGAMI_ONLY = ("faction",)
 # 式神专属可选渲染段字段：portrait 头像设置（{offset_x, offset_y, scale, rotate} 变换 +
 # frame 头像框开关，全可缺省；协战双式神框引用该式神卡图作头像时使用；缺省 0/0/1.0/0/画框）
@@ -266,6 +266,9 @@ def validate_card(data) -> list[str]:
     if "text_layout" in data and data["text_layout"] not in TEXT_LAYOUT_MODES:
         errors.append(f"字段 text_layout：非法排版模式「{data['text_layout']}」，"
                       f"须为 {'/'.join(TEXT_LAYOUT_MODES)} 之一")
+    if "text_font_size" in data and (
+            not _is_int(data["text_font_size"]) or not 1 <= data["text_font_size"] <= 128):
+        errors.append("字段 text_font_size：描述文本字号必须是 1–128 的整数")
     # 单卡布局覆盖段：形状校验（键名合法性由渲染层兜底）
     if "layout" in data:
         lay = data["layout"]

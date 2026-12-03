@@ -54,7 +54,7 @@ def test_card_native_size_and_default_pixel_compatibility(assets_dir, sample_art
 
 def test_card_scales_artwork_and_font_natively(assets_dir, sample_art, monkeypatch):
     from bwpdiy.render import pipeline
-    card = _card(sample_art)
+    card = {**_card(sample_art), "text_layout": "off", "text_font_size": 18}
     base = render_card(card, assets_dir)
     pipeline._STATIC_OVERLAY_CACHE.clear()
     fit_calls = []
@@ -72,6 +72,7 @@ def test_card_scales_artwork_and_font_natively(assets_dir, sample_art, monkeypat
     assert ((1024, 1024), 6, -4) in fit_calls
     name_size = load_layouts(assets_dir)["式神"]["elements"]["name"]["font_size"]
     assert name_size * 2 in font_sizes  # 字体按目标分辨率重新加载，而非放大位图
+    assert 36 in font_sizes  # 关闭自动排版的自定义字号同样原生缩放
 
 
 def test_card_native_size_scales_text_badges_and_signed_digits(
@@ -102,6 +103,7 @@ def test_card_native_size_scales_text_badges_and_signed_digits(
     region = scaled["text_regions"]["desc"]
     assert (region["width"], region["height"], region["center"][1]) == (500, 250, 836)
     assert region["font_range"] == [48, 24] and region["icon_scale"] == 0.9
+    assert region["padding"] == 8
     assert scaled["elements"]["name"]["font_size"] == 48
     assert scaled["elements"]["footer"]["font_size"] == 30
     assert scaled["elements"]["rarity"]["size"] == 44

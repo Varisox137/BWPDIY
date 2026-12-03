@@ -142,12 +142,19 @@ def test_text_layout_schema_and_store_round_trip(lib):
         assert validate_card({**FIGHT, "text_layout": mode}) == []
     for bad in ("auto", False, 1, None):
         assert any("text_layout" in e for e in validate_card({**FIGHT, "text_layout": bad}))
+    for size in (1, 24, 128):
+        assert validate_card({**FIGHT, "text_layout": "off", "text_font_size": size}) == []
+    for bad in (0, 129, 1.5, True, "24"):
+        assert any("text_font_size" in e for e in validate_card(
+            {**FIGHT, "text_font_size": bad}))
     mechanism = {"name": "测试", "frame": "skill", "text": "正文", "text_layout": "smart"}
     assert any("白名单" in e and "text_layout" in e for e in validate_mechanism(mechanism))
     create_project(lib, "项目")
     save_card(lib, "项目", "山风", SHIKIGAMI)
-    save_card(lib, "项目", "斩", {**FIGHT, "text_layout": "off"})
-    assert load_card(lib, "项目", "斩")["text_layout"] == "off"
+    save_card(lib, "项目", "斩", {**FIGHT, "text_layout": "off", "text_font_size": 18})
+    saved = load_card(lib, "项目", "斩")
+    assert saved["text_layout"] == "off"
+    assert saved["text_font_size"] == 18
 
 
 def test_ensure_card_id_public_and_in_place(lib):

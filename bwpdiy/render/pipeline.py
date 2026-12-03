@@ -244,7 +244,8 @@ def _draw_static(canvas, type_layout: dict, card: dict, lib, variant: str):
                              obstacle_mask=obstacle_mask, fill=desc_fill,
                              keyword_fill=kw_fill, icon_variant=variant,
                              inline_faction_style=card.get("inline_faction_style", 1),
-                             text_layout=card.get("text_layout", "smart"))
+                             text_layout=card.get("text_layout", "smart"),
+                             text_font_size=card.get("text_font_size"))
     # 数值层最后画：描述文本避让数值（掩膜含数值墨迹），数值压在文本之上
     for elem_name, elem in numbered_elems:
         canvas = render_element(canvas, lib, elem_name, elem, card, ctx,
@@ -327,12 +328,17 @@ def render_card(card: dict, assets_dir: Path, layout: dict | None = None,
     frame_anchor = finfo["anchor"]
     type_layout = layout if layout is not None else get_type_layout(
         load_layouts(Path(assets_dir)), card_type, variant)
+    if layout is not None and factor == 1:
+        type_layout = copy.deepcopy(type_layout)
     if factor != 1:
         type_layout = scale_layout(type_layout, factor)
         for elem in (type_layout.get("elements") or {}).values():
             if elem.get("kind") in ("stat", "burst"):
                 elem["_digit_gap"] = 3 * factor
                 elem["_sign_gap"] = 2 * factor
+    desc_region = (type_layout.get("text_regions") or {}).get("desc")
+    if desc_region is not None:
+        desc_region["padding"] = max(desc_region.get("padding", 0), 4 * factor)
     elements = type_layout.get("elements") or {}
     padding = _status_work_padding(card, elements, frame_anchor, canvas_size)
     left, top, right, bottom = padding
@@ -344,6 +350,8 @@ def render_card(card: dict, assets_dir: Path, layout: dict | None = None,
         if elem.get("kind") in ("burst", "status"):
             elem["_anchor"] = elements["level"]["pos"]
     card = copy.deepcopy(card) if factor != 1 else dict(card)
+    if factor != 1 and "text_font_size" in card:
+        card["text_font_size"] = max(1, round(card["text_font_size"] * factor))
     if not card.get("footer"):
         if card_type == "协战":
             s1, s2 = card.get("shikigami1"), card.get("shikigami2")

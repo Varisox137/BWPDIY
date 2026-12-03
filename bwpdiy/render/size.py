@@ -17,7 +17,7 @@ _SCALAR_KEYS = {
     "sign_size_plus", "sign_size_minus", "gap", "margin", "slot2_dy",
     "back_size", "frame_size", "faction_size", "highlight_dy_1",
     "highlight_dy_2", "width", "height", "obstacle_gap", "text_dy", "text_x",
-    "line_gap", "digit_gap", "sign_gap",
+    "line_gap", "digit_gap", "sign_gap", "padding",
 }
 _INTEGER_KEYS = {
     "base_size", "num_size", "star_size", "size", "icon_size",

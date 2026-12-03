@@ -146,7 +146,7 @@ def test_render_card_unmatched_brackets_render(assets_dir):
 
 
 def test_render_card_text_layout_default_and_overrides(assets_dir):
-    """管线若缺省 wrap 或忽略字段，外部调用无法获得默认智能排版与三态覆盖。"""
+    """管线使用默认智能排版、旧 wrap 别名和关闭模式的自定义字号。"""
     text = "贯通，连击。" + "对敌方式神造成2点伤害。" * 4
     card = _battle_card(text)
     original = dict(card)
@@ -154,9 +154,12 @@ def test_render_card_text_layout_default_and_overrides(assets_dir):
     smart = render_card({**card, "text_layout": "smart"}, ASSETS, crop=False)
     wrap = render_card({**card, "text_layout": "wrap"}, ASSETS, crop=False)
     off = render_card({**card, "text_layout": "off"}, ASSETS, crop=False)
+    small = render_card({**card, "text_layout": "off", "text_font_size": 12},
+                        ASSETS, crop=False)
     assert default.tobytes() == smart.tobytes()
-    assert default.tobytes() != wrap.tobytes()
+    assert default.tobytes() == wrap.tobytes()
     assert off.tobytes() != wrap.tobytes()
+    assert small.tobytes() != off.tobytes()
     assert card == original and card["description"] == text
 
 

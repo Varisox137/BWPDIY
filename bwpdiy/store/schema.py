@@ -184,6 +184,8 @@ def _allowed_fields(ctype: str) -> set[str]:
         allowed |= {"level", "faction_style", "shikigami", "special_type"}  # 有所属式神者为衍生物
     else:
         allowed |= set(_NON_SHIKIGAMI_FIELDS) | set(_STATS_BY_TYPE[ctype])
+        if ctype == "幻境":
+            allowed.add("portrait")
         allowed |= set(_ASSIST_FIELDS) if ctype == "协战" else {"shikigami"}
         if ctype != "协战":
             allowed.add("token")

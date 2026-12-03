@@ -26,7 +26,7 @@ from bwpdiy import __version__
 from bwpdiy import updater
 from bwpdiy.changelog import CHANGELOG
 from bwpdiy.render.assets import get_library
-from bwpdiy.render.duo import render_portrait
+from bwpdiy.render.duo import render_field_portrait, render_portrait
 from bwpdiy.render.entity import (
     entity_eligible, render_entity, validate_entity_layout, validate_entity_state)
 from bwpdiy.render.layout import (
@@ -461,10 +461,10 @@ def create_app(assets_dir: Path, static_dir: Path | None = None,
 
     @app.post("/api/projects/{project}/cards/{card}/portrait_preview")
     async def portrait_preview(project: str, card: str, request: dict = Body(None)):
-        """主要式神头像预览：双式神框单槽位（底图+头像+斜方框+派系标），按布局 2 倍渲染。
+        """主要式神头像或幻境小图预览：双式神框单槽位，按布局 2 倍渲染。
 
-        变换取表单/落盘的 portrait 段（缺省 0/0/1/0）；派系标随式神 faction；
-        缺卡图只画空槽位。布局取当前全局配置的协战 duo_frame 元素。
+        变换取表单/落盘的 portrait 段（缺省 0/0/1/0）；式神派系标随 faction，
+        幻境右下角追加固定白色耐久大图标与数值。缺卡图只画空槽位。
         衍生物式神不使用头像预览/导出。
         """
         card_data = load_card(library_dir, project, card)
@@ -473,14 +473,18 @@ def create_app(assets_dir: Path, static_dir: Path | None = None,
             if not isinstance(override, dict):
                 raise HTTPException(400, "card 必须是对象")
             card_data = copy.deepcopy(override)
-        if card_data.get("type") != "式神":
-            raise HTTPException(400, "头像预览仅适用于式神卡")
-        if card_data.get("shikigami"):
+        ctype = card_data.get("type")
+        if ctype not in ("式神", "幻境"):
+            raise HTTPException(400, "小图预览仅适用于式神或幻境牌")
+        if ctype == "式神" and card_data.get("shikigami"):
             raise HTTPException(400, "衍生物式神不使用头像预览")
-        elem = load_layouts(Path(assets_dir)).get("协战", {}).get(
-            "elements", {}).get("duo_frame")
+        layouts = load_layouts(Path(assets_dir))
+        elem = layouts.get("协战", {}).get("elements", {}).get("duo_frame")
         if elem is None:
             raise HTTPException(422, "渲染失败: 布局缺失协战 duo_frame 元素")
+        durability_elem = layouts.get("幻境", {}).get("elements", {}).get("durability")
+        if ctype == "幻境" and durability_elem is None:
+            raise HTTPException(422, "渲染失败: 布局缺失幻境 durability 元素")
         # 卡图路径解析与越界防护口径同 _duo_slot；缺图 → None（空槽位）
         portrait = card_data.get("portrait")
         portrait = portrait if isinstance(portrait, dict) else {}
@@ -488,11 +492,14 @@ def create_app(assets_dir: Path, static_dir: Path | None = None,
                                    transform=portrait)
         try:
             lib = get_library(Path(assets_dir))
-            # 头像框开关（portrait.frame，缺省 true）：不画斜方框与派系标，仅菱形裁剪头像
             with_frame = portrait.get("frame", True) is not False
-            img = render_portrait(lib, elem, art_ref, card_data.get("faction"),
-                                  faction_style=card_data.get("faction_style"),
-                                  with_frame=with_frame)
+            if ctype == "幻境":
+                img = render_field_portrait(lib, elem, art_ref, card_data["durability"],
+                                            durability_elem, with_frame=with_frame)
+            else:
+                img = render_portrait(lib, elem, art_ref, card_data.get("faction"),
+                                      faction_style=card_data.get("faction_style"),
+                                      with_frame=with_frame)
         except Exception as e:
             raise HTTPException(422, f"渲染失败: {e}") from e
         return _png_response(img)

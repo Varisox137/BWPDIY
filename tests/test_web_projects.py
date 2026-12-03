@@ -869,6 +869,28 @@ def test_portrait_preview_override_transform(client, project, library_dir):
     assert other_faction.status_code == 200 and other_faction.content != base.content
 
 
+def test_portrait_preview_field_durability_and_fixed_white(client, project, library_dir):
+    """幻境小图使用独立 portrait；耐久生效，大卡 durability_color 不影响白字小图。"""
+    field = {"type": "幻境", "name": "测试幻境", "rarity": "R",
+             "shikigami": "测试式神", "durability": 5,
+             "portrait": {"offset_x": 1}}
+    assert client.put(f"/api/projects/{project}/cards/测试幻境", json=field).status_code == 200
+    saved = client.get(f"/api/projects/{project}/cards/测试幻境").json()
+    images = library_dir / project / "images"
+    images.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(SAMPLE_ART, images / f"{saved['id']}.png")
+    base = client.post(f"/api/projects/{project}/cards/测试幻境/portrait_preview", json={})
+    assert base.status_code == 200 and base.headers["content-type"] == "image/png"
+    changed = client.post(
+        f"/api/projects/{project}/cards/测试幻境/portrait_preview",
+        json={"card": {**saved, "durability": 6, "portrait": {"offset_x": 8}}})
+    assert changed.status_code == 200 and changed.content != base.content
+    red = client.post(
+        f"/api/projects/{project}/cards/测试幻境/portrait_preview",
+        json={"card": {**saved, "durability_color": "red"}})
+    assert red.status_code == 200 and red.content == base.content
+
+
 def test_portrait_preview_rejects_non_shikigami(client, project):
     """非式神卡请求头像预览 → 400；不存在的卡 → 404。"""
     client.put(f"/api/projects/{project}/cards/测试斩", json=_battle_card())

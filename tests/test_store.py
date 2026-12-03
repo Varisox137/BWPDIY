@@ -1298,6 +1298,26 @@ def test_save_propagates_shared_layout_and_artwork(lib):
     assert "layout" not in new and "artwork" not in new
 
 
+def test_field_accepts_independent_portrait_schema():
+    assert validate_card({**FIELD, "portrait": {"offset_x": 4, "scale": 1.2}}) == []
+    assert any("portrait" in error for error in validate_card(
+        {**FIGHT, "portrait": {"scale": 1.2}}))
+
+
+def test_save_propagates_shared_portrait_for_field(lib):
+    """幻境同组版本共享独立小图变换，删除配置也同步。"""
+    create_project(lib, "山风")
+    card = {**FIELD, "id": "19999999", "shikigami": ""}
+    save_card(lib, "山风", "幻境", card)
+    save_card(lib, "山风", "幻境@20260102", {**card, "version_date": "20260102"})
+    portrait = {"offset_x": 7, "offset_y": -3, "scale": 1.2}
+    save_card(lib, "山风", "幻境@20260102",
+              {**card, "version_date": "20260102", "portrait": portrait})
+    assert load_card(lib, "山风", "幻境")["portrait"] == portrait
+    save_card(lib, "山风", "幻境", card)
+    assert "portrait" not in load_card(lib, "山风", "幻境@20260102")
+
+
 def test_card_limit_counts_groups(lib, monkeypatch):
     """数量限制按组计：同组新版本不重复占名额。"""
     import bwpdiy.store.projects as projects

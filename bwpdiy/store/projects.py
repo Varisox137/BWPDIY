@@ -639,13 +639,13 @@ def _rewrite_references(library: Path, pdir: Path, exclude: Path, old: str, new:
 
 
 def _propagate_shared(pdir: Path, sub: str, saved_path: Path, data: dict) -> None:
-    """同组各版本共享 layout 与 artwork（同图同设置）：保存任一版本后同步到
+    """同组各版本共享 layout、artwork 与 portrait：保存任一版本后同步到
     组内其他版本（有则覆盖、无则删除；内容相同跳过写盘）。"""
     for p, sibling in _card_group(pdir, sub, _group_key(data)):
         if p == saved_path:
             continue
         changed = False
-        for field in ("layout", "artwork"):
+        for field in ("layout", "artwork", "portrait"):
             if field in data:
                 if sibling.get(field) != data[field]:
                     sibling[field] = data[field]

@@ -18,7 +18,7 @@
 | 稀有度标 | rarity_mark | N/R/SR/SSR；R/SR/SSR 按框品读专图，缺失回退常规版，N 始终读 `rarity/N.png`。N 与无稀有度仅扩展功能开放选择，隐藏控件不改数据 |
 | 派系标 | faction_mark | 红莲 red / 苍叶 green / 青岚 blue / 紫岩 purple / 无相；大标 `factions/<color>_{1,2,3}.png`，缺省样式 2；内嵌小标 `icons/faction_<color>_{1,2,3}.png`，逐条目 `inline_faction_style` 缺省 1 |
 | 数值标 | stat | 力量 power / 生命 health / 护甲 shield / 破甲 fragile / 幻境耐久 intensity；图标读 `stats/`。负护甲自动用破甲，变体 1/2 可选、缺省 2 |
-| 位图数字 | numbers | `numbers/<color>_<0–9/plus/minus>.png`，另有 `white_inf.png`；颜色 white/red/green/purple/orange，运行时 yellow 映射 orange。`font_size` 是单字目标高度，多位数按逐行墨迹最小水平间距 3px 拼接，竖直中点对齐；不使用程序渐变或描边，遗留 `stroke_width` 不绘制 |
+| 位图数字 | numbers | `numbers/<color>_<0–9/plus/minus>.png`，另有 `white_inf.png`；颜色 white/red/green/purple/orange，运行时 yellow 映射 orange。`font_size` 是单字目标高度，多位数按逐行墨迹最小水平间距 `font_size/20` 拼接，竖直中点对齐；原生缩放直接使用缩放后的字号，不重复放大间距；不使用程序渐变或描边，遗留 `stroke_width` 不绘制 |
 | 卡名 / 脚注 | name_text / footer | 卡名用田氏颜体大字库 2.0；脚注缺省为「所属式神-类型[/子类型]」，协战为「式神1×式神2-协战」，中立牌省略所属式神，式神回退卡名。两者按给定点居中 |
 | 描述文本 | desc_text | 方正北魏楷书；自动换行、逐行居中、文本块竖直居中、字号递减，行间空白随实际字号取字高的 1/3。换行与水平居中按整行文字掩膜的最紧边界测宽，保留段内 advance/字距，仅排除整行最外侧字框空白。正文与高亮色按框品，资源映射见 `render/text.py` |
 | 关键字高亮 | `[[...]]` | 双英文方括号，括号不绘制，内容按框品异色；从左往右配最近闭合，未匹配或空标记按字面文本；高亮内不嵌套双括号，# 图标仍解析但不变色 |
@@ -29,7 +29,7 @@
 | 成品导出 | tightest bbox | 大卡默认按全部可见元素透明边界裁齐，原尺寸返回；`crop=False` 返回工作画布。大卡、小卡、头像支持 `width/height` 原生重绘，规则见集成文档 |
 | 轮廓裁剪 | silhouette clip | 牌框先按 alpha≥128 取得实心轮廓并向内腐蚀 2px，再裁掉框外卡图，最后叠框与元素；探出框缘的元素不受影响 |
 | 双式神框 | duo_frame | 协战可选布尔字段，缺省不绘制。每槽位为底图/头像 → 内外斜框 → 派系标；资源 `duo/{back,frame_1,frame_2,highlight_1}.png`，槽位 2 高光旋转派生，派系复用 `factions/`。头像由 web 按所属式神注入内部 `_duo`，不进 schema |
-| 头像/幻境小图 | portrait / render_field_portrait | 主要式神与幻境可选 `{offset_x,offset_y,scale,rotate,frame}`，与大卡变换独立并随版本共享；`frame=false` 省略斜框。幻境使用独立 `幻境小图` 布局，不画派系和橙色高光，仅保留框线；右下角为耐久大图标与固定白色数值；衍生物式神不使用 |
+| 头像/幻境小图 | portrait / render_field_portrait | 主要式神与幻境可选 `{offset_x,offset_y,scale,rotate,frame}`，与大卡变换独立并随版本共享；`frame=false` 省略斜框。幻境使用独立 `幻境小图` 布局，不画派系，叠加高光与框线；右下角为耐久大图标与固定白色数值；衍生物式神不使用 |
 | 爆能 | burst | 大卡临时带符号整数，绝对值最多 10 位；0/缺省不绘制。仅战斗/法术/形态/幻境支持，式神/协战忽略；WebGUI 输入仅非正整数。以独立 pos 定位于卡牌右上角，旧等级相对 offset 加载时迁移并保留微调；白字能量大图标，不持久化 |
 | 特殊状态 | status | 大卡临时字段：None/bless/eclipse/bond/curse/radiance/nightmare/eternal/endless/unused/multi_status/shown，对应 badges 中文资源；以等级锚点 + offset 定位，icon_size 控制大小。可越出基础画布并纳入紧致边界，不持久化 |
 | 对局式神 | entity / render_entity | 96×144 小卡，来源限式神/形态/觉醒；等级 0–3，0 仅底框与卡图。边框支持 norm/blue/black/red 四色，state 可临时覆盖，缺省继承大卡框品、未设置则为 norm。power/health 非负，combat_power/shield 可负；四色字段缺省白，可 red/green/purple。负战力/负护甲分别用 `sign_size_minus` 调减号尺寸，缺省为字号一半。`art_scale` 独立控制小卡原画缩放，偏移沿用大卡并按框内透明窗修正，默认再上移窗高 4% |

@@ -203,7 +203,7 @@ def render_portrait(lib: AssetLibrary, elem: dict, art_ref: dict | None,
 
 def _field_frame_component(lib: AssetLibrary, elem: dict, art_ref: dict | None,
                            render_scale: float, with_frame: bool):
-    """按 2 倍小图布局生成底图+卡图+框线组件；橙色 highlight_1 不参与。"""
+    """按 2 倍小图布局生成底图+卡图+高光与框线组件。"""
     scaled = scale_layout(elem, render_scale / 2)
     back_size = _size(scaled, "back_size", 112)
     frame_size = _size(scaled, "frame_size", 134)
@@ -231,6 +231,8 @@ def _field_frame_component(lib: AssetLibrary, elem: dict, art_ref: dict | None,
                                              back_fit.getchannel("A")))
             out.alpha_composite(art, box)
     if with_frame:
+        out = _paste_element(out, lib.duo("highlight_1"), center,
+                             (frame_size, frame_size))
         out = _paste_element(out, lib.duo("frame_1"),
                              (center[0] + round(frame_off[0]),
                               center[1] + round(frame_off[1])),
@@ -275,7 +277,7 @@ def render_field_portrait(lib: AssetLibrary, elem: dict, art_ref: dict | None,
                           durability: int, durability_elem: dict, scale: float = 2,
                           with_frame: bool = True, width: int | None = None,
                           height: int | None = None, info: dict | None = None) -> Image.Image:
-    """幻境斜方框小图：独立布局与卡图变换，固定白色耐久，不画橙色高光。"""
+    """幻境斜方框小图：独立布局与卡图变换，高光框线与固定白色耐久。"""
     if (isinstance(durability, bool) or not isinstance(durability, int)
             or not 0 <= durability <= 9999999999):
         raise ValueError("耐久必须是 0–9999999999 的整数")

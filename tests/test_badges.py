@@ -175,13 +175,14 @@ def test_bitmap_digits_use_assets_scale_and_ink_gap(assets_dir):
 
 
 def test_stat_digit_spacing(assets_dir):
-    """位图数字逐字拼接仍按逐行墨迹最小间距排放，并保持竖直中点对齐。"""
-    from bwpdiy.render.badges import _DIGIT_GAP, _render_digits, _row_ink_extents
+    """最小墨迹间距随字号线性变化（字号/20），数字竖直中点仍对齐。"""
+    from bwpdiy.render.badges import _render_digits, _row_ink_extents
     lib = AssetLibrary(assets_dir)
     one = _render_digits("1", lib, 40)
     four = _render_digits("4", lib, 40)
     pair = _render_digits("41", lib, 40)
-    assert pair.width < four.width + one.width + _DIGIT_GAP
+    expected_gap = 40 / 20
+    assert pair.width < four.width + one.width + expected_gap
     two = _render_digits("2", lib, 40)
     pair2 = _render_digits("22", lib, 40)
     h2 = pair2.height
@@ -192,7 +193,7 @@ def test_stat_digit_spacing(assets_dir):
     dists = [x1 + extR[y - off1][0] - extL[y][1]
              for y in range(h2)
              if 0 <= y - off1 < two.height and extL[y] and extR[y - off1]]
-    assert min(dists) == _DIGIT_GAP
+    assert min(dists) == expected_gap
     pair11 = _render_digits("11", lib, 40)
     x1 = pair11.width - one.width
     rowsL = [y for y, e in enumerate(_row_ink_extents(pair11.crop((0, 0, x1, pair11.height)))) if e]
@@ -843,17 +844,22 @@ def test_render_field_portrait_durability_and_independent_transform(assets_dir, 
     assert list(five.getdata()) != list(moved_frame.getdata())
 
 
-def test_render_field_portrait_skips_orange_highlight(assets_dir, monkeypatch):
-    """橙色 highlight_1 不得参与幻境合成，其他资源仍真实加载。"""
+def test_render_field_portrait_uses_highlight(assets_dir, monkeypatch):
+    """highlight_1 恢复参与幻境合成，禁用该素材应产生可见差异。"""
     from bwpdiy.render.duo import render_field_portrait
     lib = AssetLibrary(assets_dir)
+    base = render_field_portrait(lib, _field_frame_elem(), None, 5,
+                                 _field_durability_elem())
     original = lib.duo
     def without_highlight(name):
-        assert not name.startswith("highlight"), "幻境小图不得读取橙色高光层"
-        return original(name)
+        img = original(name)
+        if name == "highlight_1":
+            return Image.new("RGBA", img.size, (0, 0, 0, 0))
+        return img
     monkeypatch.setattr(lib, "duo", without_highlight)
-    assert opaque(render_field_portrait(
-        lib, _field_frame_elem(), None, 5, _field_durability_elem())) > 0
+    bare = render_field_portrait(lib, _field_frame_elem(), None, 5,
+                                 _field_durability_elem())
+    assert list(base.getdata()) != list(bare.getdata())
 
 
 def test_render_field_portrait_rejects_invalid_durability(assets_dir):

@@ -365,8 +365,10 @@ def test_entity_counter_native_scaling_covers_geometry_and_ink(
     original_digits = entity._render_digits
     original_bounds = entity._entity_work_bounds
 
-    def tracked_digits(text, library, font_size, color="white", gap=3):
+    def tracked_digits(text, library, font_size, color="white", gap=None):
         ink_calls.append((font_size, gap))
+        if gap is None:
+            return original_digits(text, library, font_size, color)
         return original_digits(text, library, font_size, color, gap)
 
     def tracked_infinity(library, font_size):
@@ -386,7 +388,7 @@ def test_entity_counter_native_scaling_covers_geometry_and_ink(
     assert scaled.size == (base.width * 2, base.height * 2)
     assert ink_calls[-1][0] == expected_font_size * 2
     if state.get("defeated_countdown") != "infinity":
-        assert ink_calls[-1][1] == entity._DIGIT_GAP * 2
+        assert ink_calls[-1][1] is None
     for name in ("energy", "countdown", "defeated"):
         before = layout["elements"][name]
         after = scaled_elements[-1][name]
@@ -394,7 +396,7 @@ def test_entity_counter_native_scaling_covers_geometry_and_ink(
             assert after[key] == [value * 2 for value in before[key]]
         for key in ("icon_size", "font_size", "stroke_width"):
             assert after[key] == before[key] * 2
-        assert after["_digit_gap"] == entity._DIGIT_GAP * 2
+        assert "_digit_gap" not in after
 
 
 def test_entity_native_size_and_zero_stats(assets_dir, sample_art, monkeypatch):
@@ -457,15 +459,16 @@ def test_entity_negative_combat_power_and_shield_keep_minus_sign(
     assert signs[-2:] == [("minus", 14), ("minus", 30)]
 
 
-def test_entity_stat_digits_share_card_spacing(assets_dir, sample_art, monkeypatch):
+def test_entity_stat_digits_use_shared_font_scaled_spacing(assets_dir, sample_art, monkeypatch):
     import bwpdiy.render.entity as entity
-    from bwpdiy.render.badges import _DIGIT_GAP
 
     calls = []
     original = entity._render_digits
 
-    def tracked(text, library, font_size, color="white", gap=_DIGIT_GAP):
-        calls.append((text, gap))
+    def tracked(text, library, font_size, color="white", gap=None):
+        calls.append((text, font_size, gap))
+        if gap is None:
+            return original(text, library, font_size, color)
         return original(text, library, font_size, color, gap)
 
     monkeypatch.setattr(entity, "_render_digits", tracked)
@@ -473,8 +476,8 @@ def test_entity_stat_digits_share_card_spacing(assets_dir, sample_art, monkeypat
                   {"power": 41, "health": 22, "combat_power": 31, "shield": 12},
                   assets_dir)
 
-    assert calls == [("41", _DIGIT_GAP), ("22", _DIGIT_GAP),
-                     ("31", _DIGIT_GAP), ("12", _DIGIT_GAP)]
+    assert calls == [("41", 24, None), ("22", 24, None),
+                     ("31", 22, None), ("12", 22, None)]
 
 
 @pytest.mark.parametrize("field", ["power", "health", "combat_power", "shield"])

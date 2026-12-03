@@ -248,7 +248,7 @@ field = render_field_portrait(
 field.save("field_portrait.png")
 ```
 
-`art_ref` 使用独立于大卡 `artwork` 的小图变换。`elem` 与 `durability_elem` 均取独立 `幻境小图` 布局，采用 2 倍实际画布坐标，分别控制底图中心和耐久中心，不再读取协战或大卡幻境布局。`durability` 为 0–9999999999 的非负整数，0 也绘制；右下角使用 `stats/intensity.png` 大图标和固定白色位图数字，入口不提供颜色参数，也不读取大卡 `durability_color`。小图不绘制 `highlight_1` 橙色高光和派系标，仅保留 `frame_1` 框线。`with_frame=False` 省略框线但保留菱形卡图与耐久。`width/height` 遵循相同的原生重绘规则，多位数会计入输出边界；可选 `info` 回填 `crop_origin`，供布局编辑器换算覆盖层坐标。
+`art_ref` 使用独立于大卡 `artwork` 的小图变换。`elem` 与 `durability_elem` 均取独立 `幻境小图` 布局，采用 2 倍实际画布坐标，分别控制底图中心和耐久中心，不再读取协战或大卡幻境布局。`durability` 为 0–9999999999 的非负整数，0 也绘制；右下角使用 `stats/intensity.png` 大图标和固定白色位图数字，入口不提供颜色参数，也不读取大卡 `durability_color`。小图不画派系标，按 `highlight_1` 高光、`frame_1` 框线顺序叠加。`with_frame=False` 省略高光与框线但保留菱形卡图与耐久。`width/height` 遵循相同的原生重绘规则，多位数会计入输出边界；可选 `info` 回填 `crop_origin`，供布局编辑器换算覆盖层坐标。多位数字统一按逐行实际墨迹的最小水平间距 `font_size/20` 拼接；布局页 2 倍显示时该间距也同步放大，不改变导出数值。
 
 ## 6. 机制描述框 `render_mechanism`
 

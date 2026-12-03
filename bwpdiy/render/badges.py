@@ -114,9 +114,6 @@ def _render_infinity(lib: AssetLibrary, font_size: int) -> Image.Image:
     return _number_image(lib, "white", "inf", font_size)
 
 
-_DIGIT_GAP = 3  # 相邻数字墨迹的最小水平间距 px
-
-
 def _row_ink_extents(img: Image.Image) -> list[tuple[int, int] | None]:
     """每行墨迹的 (左缘 x, 右缘 x)；无墨迹行为 None。"""
     a = img.getchannel("A").load()
@@ -141,8 +138,10 @@ def _row_ink_extents(img: Image.Image) -> list[tuple[int, int] | None]:
 
 
 def _render_digits(text: str, lib: AssetLibrary, font_size: int,
-                   color: str = "white", gap: float = _DIGIT_GAP) -> Image.Image | None:
-    """位图数字串：逐字缩放到字号高度、裁紧后按逐行墨迹最小间距横向拼接。"""
+                   color: str = "white", gap: float | None = None) -> Image.Image | None:
+    """位图数字串：逐字缩放裁紧，默认按字号/20 计算逐行墨迹最小间距。"""
+    if gap is None:
+        gap = font_size / 20
     color = color or "white"
     parts = []
     for ch in text:
@@ -222,8 +221,7 @@ def _render_number_block(out: Image.Image, lib: AssetLibrary, elem: dict,
                          value: int, num_pos: tuple[float, float], signed: bool,
                          color: str, sign_offset) -> Image.Image:
     digits = str(abs(value)) if signed else str(value)
-    digit_img = _render_digits(digits, lib, elem["font_size"], color,
-                               elem.get("_digit_gap", _DIGIT_GAP))
+    digit_img = _render_digits(digits, lib, elem["font_size"], color)
     if digit_img is None:
         return out
     sign_img = None
@@ -234,7 +232,20 @@ def _render_number_block(out: Image.Image, lib: AssetLibrary, elem: dict,
         sign_img = _render_sign(lib, sign_name, sign_size, color)
     sign_w = sign_img.width if sign_img is not None else 0
     gap = elem.get("_sign_gap", 2) if sign_img is not None else 0
-    left = round(num_pos[0] - (sign_w + gap + digit_img.width) / 2)
+    def ink_bbox(img):
+        return img.getchannel("A").point(lambda v: 255 if v > 10 else 0).getbbox()
+    boxes = []
+    if sign_img is not None:
+        bbox = ink_bbox(sign_img)
+        if bbox:
+            boxes.append(bbox)
+    digit_box = ink_bbox(digit_img)
+    if digit_box:
+        boxes.append((digit_box[0] + sign_w + gap, digit_box[1],
+                      digit_box[2] + sign_w + gap, digit_box[3]))
+    visual_left = min(box[0] for box in boxes)
+    visual_right = max(box[2] for box in boxes)
+    left = round(num_pos[0] - (visual_left + visual_right) / 2)
     out = out.copy()
     if sign_img is not None:
         sx, sy = sign_offset

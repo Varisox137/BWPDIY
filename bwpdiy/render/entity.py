@@ -11,7 +11,7 @@ from bwpdiy.render.artwork import (
     ARTWORK_MAX_PIXELS, artwork_ref, fit_artwork, load_card_artwork)
 from bwpdiy.render.assets import AssetLibrary, get_library
 from bwpdiy.render.badges import (
-    _DIGIT_GAP, STAT_VALUE_COLORS, TYPE_FRAME_CODE, _paste_element, _render_digits,
+    STAT_VALUE_COLORS, TYPE_FRAME_CODE, _paste_element, _render_digits,
     _render_infinity, _render_sign)
 from bwpdiy.render.pipeline import _normalize_frame
 from bwpdiy.render.size import (
@@ -246,8 +246,7 @@ def _stat_icon(lib: AssetLibrary, field: str, value: int) -> Image.Image:
 def _stat_digits(lib: AssetLibrary, elem: dict, field: str, value: int,
                  color: str | None) -> Image.Image | None:
     color = color or "white"
-    digits = _render_digits(str(abs(value)), lib, elem["font_size"], color,
-                            elem.get("_digit_gap", _DIGIT_GAP))
+    digits = _render_digits(str(abs(value)), lib, elem["font_size"], color)
     if digits is None or value >= 0 or field not in ("combat_power", "shield"):
         return digits
     sign_size = elem.get("sign_size_minus", max(1, round(elem["font_size"] * 0.5)))
@@ -467,8 +466,7 @@ def _entity_work_bounds(lib: AssetLibrary, elements: dict,
         if value == "infinity":
             ink = _render_infinity(lib, elem["font_size"])
         else:
-            ink = _render_digits(str(value), lib, elem["font_size"], color,
-                                 elem.get("_digit_gap", _DIGIT_GAP))
+            ink = _render_digits(str(value), lib, elem["font_size"], color)
         add_prepared(field, elem, ink)
     return checked_bounds(), prepared_digits
 
@@ -527,7 +525,6 @@ def render_entity(card: dict, state: dict, assets_dir: Path,
         entity_layout = scale_layout(entity_layout, factor)
         for elem in (entity_layout.get("elements") or {}).values():
             if elem.get("kind") in ("stat", "counter"):
-                elem["_digit_gap"] = _DIGIT_GAP * factor
                 elem["_sign_gap"] = 2 * factor
         window = entity_layout.get("art_window", _DEFAULT_LAYOUT["art_window"])
         validate_entity_art_window(window)

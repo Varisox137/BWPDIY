@@ -334,7 +334,6 @@ def render_card(card: dict, assets_dir: Path, layout: dict | None = None,
         type_layout = scale_layout(type_layout, factor)
         for elem in (type_layout.get("elements") or {}).values():
             if elem.get("kind") in ("stat", "burst"):
-                elem["_digit_gap"] = 3 * factor
                 elem["_sign_gap"] = 2 * factor
     desc_region = (type_layout.get("text_regions") or {}).get("desc")
     if desc_region is not None:

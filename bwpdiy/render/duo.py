@@ -201,9 +201,50 @@ def render_portrait(lib: AssetLibrary, elem: dict, art_ref: dict | None,
     return out
 
 
+def _field_frame_component(lib: AssetLibrary, elem: dict, art_ref: dict | None,
+                           render_scale: float, with_frame: bool):
+    """按 2 倍小图布局生成底图+卡图+框线组件；橙色 highlight_1 不参与。"""
+    scaled = scale_layout(elem, render_scale / 2)
+    back_size = _size(scaled, "back_size", 112)
+    frame_size = _size(scaled, "frame_size", 134)
+    frame_off = scaled.get("frame_offset") or [0, 0]
+    ext = max(back_size // 2,
+              frame_size // 2 + max(abs(round(frame_off[0])), abs(round(frame_off[1]))))
+    side = ext * 2 + 16
+    center = (side // 2, side // 2)
+    back = _crop_visible(lib.duo("back"))
+    ratio = back_size / max(back.size)
+    back_box = (max(1, round(back.width * ratio)), max(1, round(back.height * ratio)))
+    back_fit = back.resize(back_box, Image.Resampling.LANCZOS)
+    out = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    box = (center[0] - back_box[0] // 2, center[1] - back_box[1] // 2)
+    out.paste(back_fit, box, back_fit)
+    if isinstance(art_ref, dict) and art_ref.get("path"):
+        path = Path(art_ref["path"])
+        if path.is_file():
+            art = _load_art_cropped(lib, path, art_ref.get("rotate", 0))
+            art_scale = render_scale / 2
+            art = fit_artwork(art, back_box, art_ref.get("offset_x", 0) * art_scale,
+                              art_ref.get("offset_y", 0) * art_scale,
+                              art_ref.get("scale", 1.0))
+            art.putalpha(ImageChops.multiply(art.getchannel("A"),
+                                             back_fit.getchannel("A")))
+            out.alpha_composite(art, box)
+    if with_frame:
+        out = _paste_element(out, lib.duo("frame_1"),
+                             (center[0] + round(frame_off[0]),
+                              center[1] + round(frame_off[1])),
+                             (frame_size, frame_size))
+    bbox = out.getchannel("A").getbbox()
+    if bbox is None:
+        raise ValueError("幻境小图框布局未产生可见内容")
+    anchor = (center[0] - bbox[0], center[1] - bbox[1])
+    return out.crop(bbox), anchor, scaled
+
+
 def _field_durability_component(lib: AssetLibrary, elem: dict, durability: int,
-                                render_scale: float) -> tuple[Image.Image, tuple[int, int]]:
-    """按小图比例生成紧致耐久组件，返回组件及原 pos 锚点在组件内的位置。"""
+                                render_scale: float):
+    """按小图比例生成紧致耐久组件，返回组件、pos 锚点与缩放后布局。"""
     scaled = scale_layout(elem, render_scale / 2)
     icon_size = scaled["icon_size"]
     font_size = scaled["font_size"]
@@ -217,6 +258,7 @@ def _field_durability_component(lib: AssetLibrary, elem: dict, durability: int,
     probe_size = (max(32, round(span_x * 2 + 16)),
                   max(32, round(span_y * 2 + 16)))
     center = (probe_size[0] // 2, probe_size[1] // 2)
+    original_pos = scaled.get("pos", [119, 119])
     scaled["pos"] = center
     probe = Image.new("RGBA", probe_size, (0, 0, 0, 0))
     component = render_element(probe, lib, "durability", scaled,
@@ -225,44 +267,49 @@ def _field_durability_component(lib: AssetLibrary, elem: dict, durability: int,
     if bbox is None:
         raise ValueError("耐久角标布局未产生可见内容")
     anchor = (center[0] - bbox[0], center[1] - bbox[1])
-    return component.crop(bbox), anchor
+    scaled["pos"] = original_pos
+    return component.crop(bbox), anchor, scaled
 
 
 def render_field_portrait(lib: AssetLibrary, elem: dict, art_ref: dict | None,
                           durability: int, durability_elem: dict, scale: float = 2,
                           with_frame: bool = True, width: int | None = None,
-                          height: int | None = None) -> Image.Image:
-    """幻境斜方框小图：独立卡图变换，右下角固定白色耐久大图标与数值。"""
+                          height: int | None = None, info: dict | None = None) -> Image.Image:
+    """幻境斜方框小图：独立布局与卡图变换，固定白色耐久，不画橙色高光。"""
     if (isinstance(durability, bool) or not isinstance(durability, int)
             or not 0 <= durability <= 9999999999):
         raise ValueError("耐久必须是 0–9999999999 的整数")
 
-    def draw(render_scale: float, exact_side: int | None = None) -> Image.Image:
-        base = render_portrait(lib, elem, art_ref, None, scale=render_scale,
-                               with_frame=with_frame)
-        stat, stat_anchor = _field_durability_component(
+    def draw(render_scale: float, exact_side: int | None = None):
+        base, base_anchor, base_layout = _field_frame_component(
+            lib, elem, art_ref, render_scale, with_frame)
+        stat, stat_anchor, stat_layout = _field_durability_component(
             lib, durability_elem, durability, render_scale)
-        back_size = _size(elem, "back_size", _DEFAULT_BACK_SIZE, render_scale)
-        dx = dy = round(back_size * 0.25)
-        left, top = dx - stat_anchor[0], dy - stat_anchor[1]
-        right = left + stat.width
-        bottom = top + stat.height
-        base_ext = max(1, round((base.width - 16) / 2))
-        ext = max(base_ext, -left, right, -top, bottom)
-        side = exact_side or ext * 2 + 16
+        base_pos = base_layout.get("pos", [91, 91])
+        stat_pos = stat_layout["pos"]
+        base_box = [base_pos[0] - base_anchor[0], base_pos[1] - base_anchor[1]]
+        base_box += [base_box[0] + base.width, base_box[1] + base.height]
+        stat_box = [stat_pos[0] - stat_anchor[0], stat_pos[1] - stat_anchor[1]]
+        stat_box += [stat_box[0] + stat.width, stat_box[1] + stat.height]
+        reference = 91 * render_scale / 2
+        ext = max(abs(value - reference)
+                  for box in (base_box, stat_box) for value in box)
+        side = exact_side or max(1, round(ext * 2 + 16))
+        shift = side / 2 - reference
         out = Image.new("RGBA", (side, side), (0, 0, 0, 0))
-        out.alpha_composite(base, ((side - base.width) // 2,
-                                   (side - base.height) // 2))
-        center = (side // 2, side // 2)
-        out.alpha_composite(stat, (round(center[0] + dx - stat_anchor[0]),
-                                   round(center[1] + dy - stat_anchor[1])))
-        return out
+        out.alpha_composite(base, (round(shift + base_box[0]),
+                                   round(shift + base_box[1])))
+        out.alpha_composite(stat, (round(shift + stat_box[0]),
+                                   round(shift + stat_box[1])))
+        return out, (-shift, -shift)
 
-    default = draw(scale)
+    default, origin = draw(scale)
     target = resolve_target_size(default.size, width, height)
-    if target is None:
-        return default
-    return draw(scale * target[0] / default.width, target[0])
+    if target is not None:
+        default, origin = draw(scale * target[0] / default.width, target[0])
+    if info is not None:
+        info["crop_origin"] = [round(origin[0]), round(origin[1])]
+    return default
 
 
 def _slot_artwork(lib: AssetLibrary, ref: dict, card: dict,

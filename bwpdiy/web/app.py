@@ -185,7 +185,7 @@ def create_app(assets_dir: Path, static_dir: Path | None = None,
         if not layout_numbers_valid(request):
             raise HTTPException(422, "布局数值必须是有限且绝对值不超过 8192 的数字")
         for card_type, type_layout in request.items():
-            if card_type in ("对局式神", "机制"):
+            if card_type in ("对局式神", "幻境小图", "机制"):
                 if not isinstance(type_layout, dict):
                     raise HTTPException(422, f"布局形状非法: 「{card_type}」段必须是对象")
                 if card_type == "对局式神":
@@ -197,6 +197,13 @@ def create_app(assets_dir: Path, static_dir: Path | None = None,
                         validate_entity_layout(type_layout)
                     except ValueError as e:
                         raise HTTPException(422, f"布局数值非法: {e}") from e
+                elif card_type == "幻境小图":
+                    elements = type_layout.get("elements")
+                    if (not isinstance(elements, dict)
+                            or any(not isinstance(elements.get(name), dict)
+                                   for name in ("duo_frame", "durability"))):
+                        raise HTTPException(
+                            422, "布局形状非法: 「幻境小图」段必须含 duo_frame/durability 对象")
                 continue
             if (not isinstance(type_layout, dict)
                     or "elements" not in type_layout
@@ -362,6 +369,31 @@ def create_app(assets_dir: Path, static_dir: Path | None = None,
         ox, oy = info["crop_origin"]
         return _png_response(img, headers={"X-Crop-Offset": f"{ox},{oy}"})
 
+    @app.post("/api/field-portrait-preview")
+    async def field_portrait_layout_preview(request: dict = Body(...)):
+        """幻境小图全局布局预览：使用内置样图，不读取或写入用户作品。"""
+        field_layout = request.get("layout")
+        if field_layout is None:
+            field_layout = load_layouts(Path(assets_dir))["幻境小图"]
+        try:
+            if not isinstance(field_layout, dict) or not layout_numbers_valid(field_layout):
+                raise ValueError("layout 必须是数值有限且限幅的对象")
+            elements = field_layout.get("elements")
+            if (not isinstance(elements, dict)
+                    or any(not isinstance(elements.get(name), dict)
+                           for name in ("duo_frame", "durability"))):
+                raise ValueError("幻境小图布局必须含 duo_frame/durability 对象")
+            info: dict = {}
+            img = render_field_portrait(
+                get_library(Path(assets_dir)), elements["duo_frame"],
+                {"path": str(_SAMPLE_ART)}, request.get("durability", 5),
+                elements["durability"], info=info,
+                width=request.get("width"), height=request.get("height"))
+        except Exception as e:
+            raise HTTPException(422, f"渲染失败: {e}") from e
+        ox, oy = info["crop_origin"]
+        return _png_response(img, headers={"X-Crop-Offset": f"{ox},{oy}"})
+
     # ---------- 项目/卡牌 REST ----------
 
     @app.get("/api/projects")
@@ -479,12 +511,17 @@ def create_app(assets_dir: Path, static_dir: Path | None = None,
         if ctype == "式神" and card_data.get("shikigami"):
             raise HTTPException(400, "衍生物式神不使用头像预览")
         layouts = load_layouts(Path(assets_dir))
-        elem = layouts.get("协战", {}).get("elements", {}).get("duo_frame")
-        if elem is None:
-            raise HTTPException(422, "渲染失败: 布局缺失协战 duo_frame 元素")
-        durability_elem = layouts.get("幻境", {}).get("elements", {}).get("durability")
-        if ctype == "幻境" and durability_elem is None:
-            raise HTTPException(422, "渲染失败: 布局缺失幻境 durability 元素")
+        if ctype == "幻境":
+            field_elements = layouts.get("幻境小图", {}).get("elements", {})
+            elem = field_elements.get("duo_frame")
+            durability_elem = field_elements.get("durability")
+            if elem is None or durability_elem is None:
+                raise HTTPException(422, "渲染失败: 布局缺失幻境小图元素")
+        else:
+            elem = layouts.get("协战", {}).get("elements", {}).get("duo_frame")
+            durability_elem = None
+            if elem is None:
+                raise HTTPException(422, "渲染失败: 布局缺失协战 duo_frame 元素")
         # 卡图路径解析与越界防护口径同 _duo_slot；缺图 → None（空槽位）
         portrait = card_data.get("portrait")
         portrait = portrait if isinstance(portrait, dict) else {}

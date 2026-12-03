@@ -75,12 +75,15 @@ def load_layouts(assets_dir: Path) -> dict:
         path = _DEFAULT
     layouts = json.loads(path.read_text(encoding="utf-8"))
     default = json.loads(_DEFAULT.read_text(encoding="utf-8"))
-    for name in ("对局式神", "机制"):
+    for name in ("对局式神", "幻境小图", "机制"):
         if name not in layouts and name in default:
             layouts[name] = copy.deepcopy(default[name])
     entity = layouts.get("对局式神")
     if isinstance(entity, dict):
         _fill_entity_defaults(entity, default["对局式神"])
+    field_portrait = layouts.get("幻境小图")
+    if isinstance(field_portrait, dict):
+        _fill_entity_defaults(field_portrait, default["幻境小图"])
     _fill_element_defaults(layouts, default)
     _materialize_frame_variants(layouts)
     return layouts

@@ -215,7 +215,7 @@ def test_put_layout_partial_types(client, assets_dir):
     """允许只保存部分类型；独立段缺失时 load_layouts 从包内默认补齐。"""
     r = client.put("/api/layout", json={"战斗": client.get("/api/layout").json()["战斗"]})
     assert r.status_code == 200 and r.json()["ok"]
-    assert list(client.get("/api/layout").json()) == ["战斗", "对局式神", "机制"]
+    assert list(client.get("/api/layout").json()) == ["战斗", "对局式神", "幻境小图", "机制"]
 
 
 def test_put_layout_entity_section(client, assets_dir):
@@ -265,6 +265,26 @@ def test_put_layout_rejects_invalid_counter_font_size(client, element):
     assert response.status_code == 422
     assert "font_size" in response.json()["detail"]
     assert (Path.home() / ".bwpdiy" / "layout.json").read_bytes() == before
+
+
+def test_field_portrait_layout_section_and_preview(client):
+    layouts = client.get("/api/layout").json()
+    field = layouts["幻境小图"]
+    assert set(field["elements"]) == {"duo_frame", "durability"}
+    field["elements"]["duo_frame"]["back_size"] = 108
+    assert client.put("/api/layout", json={"幻境小图": field}).status_code == 200
+    base = client.post("/api/field-portrait-preview", json={"durability": 5})
+    assert base.status_code == 200 and base.headers["content-type"] == "image/png"
+    assert "x-crop-offset" in base.headers
+    moved = client.post("/api/field-portrait-preview", json={
+        "durability": 5, "layout": field})
+    assert moved.status_code == 200
+    changed = json.loads(json.dumps(field))
+    changed["elements"]["durability"]["pos"] = [125, 120]
+    response = client.post("/api/field-portrait-preview", json={
+        "durability": 5, "layout": changed})
+    assert response.status_code == 200 and response.content != moved.content
+    assert client.put("/api/layout", json={"幻境小图": {"elements": []}}).status_code == 422
 
 
 def test_put_layout_mech_section(client, assets_dir):

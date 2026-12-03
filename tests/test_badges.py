@@ -808,26 +808,52 @@ def test_render_portrait_faction_badge(assets_dir, sample_art):
     assert list(c.getdata()) == list(d.getdata())  # 无相与缺派系同：均不画小标
 
 
+def _field_frame_elem():
+    return {"kind": "duo_frame", "pos": [91, 91], "back_size": 112,
+            "frame_size": 134, "frame_offset": [0, -2]}
+
+
 def _field_durability_elem():
-    return {"kind": "stat", "field": "durability", "pos": [251, 482],
+    return {"kind": "stat", "field": "durability", "pos": [119, 119],
             "icon_size": 70, "num_offset": [1, 3], "font_size": 52}
 
 
 def test_render_field_portrait_durability_and_independent_transform(assets_dir, sample_art):
-    """幻境小图：耐久与独立卡图变换缺失/错误时，应分别改变输出。"""
+    """幻境小图：耐久、独立卡图变换和真实布局坐标均影响输出。"""
     from bwpdiy.render.duo import render_field_portrait
     lib = AssetLibrary(assets_dir)
     art = {"path": str(sample_art), "offset_x": 0, "offset_y": 0,
            "scale": 1.0, "rotate": 0}
-    five = render_field_portrait(lib, _duo_elem(), art, 5, _field_durability_elem())
-    six = render_field_portrait(lib, _duo_elem(), art, 6, _field_durability_elem())
-    zero = render_field_portrait(lib, _duo_elem(), art, 0, _field_durability_elem())
-    moved = render_field_portrait(lib, _duo_elem(), {**art, "offset_x": 8},
+    five = render_field_portrait(lib, _field_frame_elem(), art, 5, _field_durability_elem())
+    six = render_field_portrait(lib, _field_frame_elem(), art, 6, _field_durability_elem())
+    zero = render_field_portrait(lib, _field_frame_elem(), art, 0, _field_durability_elem())
+    moved = render_field_portrait(lib, _field_frame_elem(), {**art, "offset_x": 8},
                                   5, _field_durability_elem())
+    moved_stat = render_field_portrait(
+        lib, _field_frame_elem(), art, 5,
+        {**_field_durability_elem(), "pos": [124, 121]})
+    moved_frame = render_field_portrait(
+        lib, {**_field_frame_elem(), "pos": [96, 91]}, art, 5,
+        _field_durability_elem())
     assert opaque(five) > 0
     assert list(five.getdata()) != list(six.getdata())
     assert list(five.getdata()) != list(zero.getdata())
     assert list(five.getdata()) != list(moved.getdata())
+    assert list(five.getdata()) != list(moved_stat.getdata())
+    assert list(five.getdata()) != list(moved_frame.getdata())
+
+
+def test_render_field_portrait_skips_orange_highlight(assets_dir, monkeypatch):
+    """橙色 highlight_1 不得参与幻境合成，其他资源仍真实加载。"""
+    from bwpdiy.render.duo import render_field_portrait
+    lib = AssetLibrary(assets_dir)
+    original = lib.duo
+    def without_highlight(name):
+        assert not name.startswith("highlight"), "幻境小图不得读取橙色高光层"
+        return original(name)
+    monkeypatch.setattr(lib, "duo", without_highlight)
+    assert opaque(render_field_portrait(
+        lib, _field_frame_elem(), None, 5, _field_durability_elem())) > 0
 
 
 def test_render_field_portrait_rejects_invalid_durability(assets_dir):
@@ -836,20 +862,22 @@ def test_render_field_portrait_rejects_invalid_durability(assets_dir):
     lib = AssetLibrary(assets_dir)
     for value in (-1, True, 1.5, 10000000000):
         with pytest.raises(ValueError, match="耐久"):
-            render_field_portrait(lib, _duo_elem(), None, value, _field_durability_elem())
+            render_field_portrait(lib, _field_frame_elem(), None, value,
+                                  _field_durability_elem())
 
 
 def test_render_field_portrait_without_frame_keeps_durability_and_bounds(
         assets_dir, sample_art):
     """无斜框仍保留耐久；10 位数字必须扩大边界而不是被裁掉。"""
-    from bwpdiy.render.duo import render_field_portrait, render_portrait
+    from bwpdiy.render.duo import render_field_portrait
     lib = AssetLibrary(assets_dir)
     art = {"path": str(sample_art)}
-    bare = render_portrait(lib, _duo_elem(), art, None, with_frame=False)
-    field = render_field_portrait(lib, _duo_elem(), art, 5,
-                                  _field_durability_elem(), with_frame=False)
-    assert list(field.getdata()) != list(bare.getdata())
-    wide = render_field_portrait(lib, _duo_elem(), art, 9999999999,
+    framed = render_field_portrait(lib, _field_frame_elem(), art, 5,
+                                   _field_durability_elem())
+    bare = render_field_portrait(lib, _field_frame_elem(), art, 5,
+                                 _field_durability_elem(), with_frame=False)
+    assert list(bare.getdata()) != list(framed.getdata())
+    wide = render_field_portrait(lib, _field_frame_elem(), art, 9999999999,
                                  _field_durability_elem())
     bbox = wide.getchannel("A").getbbox()
     assert bbox is not None

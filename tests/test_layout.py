@@ -75,6 +75,28 @@ def test_entity_layout_backfilled(tmp_path):
     assert entity["elements"]["level"]["pos"] == [48, 137]
     assert "机制" in layouts
     assert "text_regions" not in entity
+    field = layouts["幻境小图"]["elements"]
+    assert field["duo_frame"]["pos"] == [91, 91]
+    assert field["duo_frame"]["back_size"] == 112
+    assert field["durability"]["pos"] == [119, 119]
+
+
+def test_field_portrait_layout_independent_from_sources(tmp_path):
+    custom = {t: {"elements": {}, "text_regions": {}} for t in TYPES}
+    custom["协战"]["elements"]["duo_frame"] = {"back_size": 56}
+    custom["幻境"]["elements"]["durability"] = {"font_size": 52}
+    custom["幻境小图"] = {"elements": {
+        "duo_frame": {"kind": "duo_frame", "pos": [90, 90],
+                      "back_size": 100, "frame_size": 120, "frame_offset": [0, 0]},
+        "durability": {"kind": "stat", "field": "durability", "pos": [120, 120],
+                       "icon_size": 60, "num_offset": [0, 0], "font_size": 40},
+    }}
+    _config_path(tmp_path).write_text(json.dumps(custom, ensure_ascii=False), encoding="utf-8")
+    layouts = layout.load_layouts(tmp_path)
+    assert layouts["幻境小图"]["elements"]["duo_frame"]["back_size"] == 100
+    assert layouts["幻境小图"]["elements"]["durability"]["font_size"] == 40
+    assert layouts["协战"]["elements"]["duo_frame"]["back_size"] != 100
+    assert layouts["幻境"]["elements"]["durability"]["font_size"] != 40
 
 
 def test_entity_layout_independent_from_card_types(tmp_path):

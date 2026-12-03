@@ -175,8 +175,9 @@ def test_portrait_native_square_size_with_and_without_frame(assets_dir, sample_a
 def test_field_portrait_native_square_size(assets_dir, sample_art):
     lib = AssetLibrary(assets_dir)
     layouts = load_layouts(assets_dir)
-    elem = layouts["协战"]["elements"]["duo_frame"]
-    durability_elem = layouts["幻境"]["elements"]["durability"]
+    field = layouts["幻境小图"]["elements"]
+    elem = field["duo_frame"]
+    durability_elem = field["durability"]
     art = {"path": str(sample_art), "offset_x": 2, "offset_y": 3}
     base = render_field_portrait(lib, elem, art, 12, durability_elem)
     same = render_field_portrait(lib, elem, art, 12, durability_elem,

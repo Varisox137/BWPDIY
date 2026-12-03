@@ -30,8 +30,8 @@ from PIL import Image, ImageChops
 
 from bwpdiy.render.artwork import fit_artwork
 from bwpdiy.render.assets import AssetLibrary
-from bwpdiy.render.badges import FACTION_COLOR, _paste_element
-from bwpdiy.render.size import resolve_target_size
+from bwpdiy.render.badges import FACTION_COLOR, _paste_element, render_element
+from bwpdiy.render.size import resolve_target_size, scale_layout
 
 
 def _load_art_cropped(lib: AssetLibrary, path: Path, rotate) -> Image.Image:
@@ -199,6 +199,70 @@ def render_portrait(lib: AssetLibrary, elem: dict, art_ref: dict | None,
                               center[1] + round(faction_off[1] * render_scale)),
                              (faction_size, faction_size))
     return out
+
+
+def _field_durability_component(lib: AssetLibrary, elem: dict, durability: int,
+                                render_scale: float) -> tuple[Image.Image, tuple[int, int]]:
+    """按小图比例生成紧致耐久组件，返回组件及原 pos 锚点在组件内的位置。"""
+    scaled = scale_layout(elem, render_scale / 2)
+    icon_size = scaled["icon_size"]
+    font_size = scaled["font_size"]
+    num_offset = scaled.get("num_offset", [0, 0])
+    group_offset = scaled.get("group_offset", [0, 0])
+    digits = len(str(durability))
+    span_x = (icon_size + digits * (font_size + 3)
+              + abs(num_offset[0]) + abs(group_offset[0]))
+    span_y = (icon_size + font_size
+              + abs(num_offset[1]) + abs(group_offset[1]))
+    probe_size = (max(32, round(span_x * 2 + 16)),
+                  max(32, round(span_y * 2 + 16)))
+    center = (probe_size[0] // 2, probe_size[1] // 2)
+    scaled["pos"] = center
+    probe = Image.new("RGBA", probe_size, (0, 0, 0, 0))
+    component = render_element(probe, lib, "durability", scaled,
+                               {"type": "幻境", "durability": durability})
+    bbox = component.getchannel("A").getbbox()
+    if bbox is None:
+        raise ValueError("耐久角标布局未产生可见内容")
+    anchor = (center[0] - bbox[0], center[1] - bbox[1])
+    return component.crop(bbox), anchor
+
+
+def render_field_portrait(lib: AssetLibrary, elem: dict, art_ref: dict | None,
+                          durability: int, durability_elem: dict, scale: float = 2,
+                          with_frame: bool = True, width: int | None = None,
+                          height: int | None = None) -> Image.Image:
+    """幻境斜方框小图：独立卡图变换，右下角固定白色耐久大图标与数值。"""
+    if (isinstance(durability, bool) or not isinstance(durability, int)
+            or not 0 <= durability <= 9999999999):
+        raise ValueError("耐久必须是 0–9999999999 的整数")
+
+    def draw(render_scale: float, exact_side: int | None = None) -> Image.Image:
+        base = render_portrait(lib, elem, art_ref, None, scale=render_scale,
+                               with_frame=with_frame)
+        stat, stat_anchor = _field_durability_component(
+            lib, durability_elem, durability, render_scale)
+        back_size = _size(elem, "back_size", _DEFAULT_BACK_SIZE, render_scale)
+        dx = dy = round(back_size * 0.25)
+        left, top = dx - stat_anchor[0], dy - stat_anchor[1]
+        right = left + stat.width
+        bottom = top + stat.height
+        base_ext = max(1, round((base.width - 16) / 2))
+        ext = max(base_ext, -left, right, -top, bottom)
+        side = exact_side or ext * 2 + 16
+        out = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+        out.alpha_composite(base, ((side - base.width) // 2,
+                                   (side - base.height) // 2))
+        center = (side // 2, side // 2)
+        out.alpha_composite(stat, (round(center[0] + dx - stat_anchor[0]),
+                                   round(center[1] + dy - stat_anchor[1])))
+        return out
+
+    default = draw(scale)
+    target = resolve_target_size(default.size, width, height)
+    if target is None:
+        return default
+    return draw(scale * target[0] / default.width, target[0])
 
 
 def _slot_artwork(lib: AssetLibrary, ref: dict, card: dict,

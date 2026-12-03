@@ -808,6 +808,55 @@ def test_render_portrait_faction_badge(assets_dir, sample_art):
     assert list(c.getdata()) == list(d.getdata())  # 无相与缺派系同：均不画小标
 
 
+def _field_durability_elem():
+    return {"kind": "stat", "field": "durability", "pos": [251, 482],
+            "icon_size": 70, "num_offset": [1, 3], "font_size": 52}
+
+
+def test_render_field_portrait_durability_and_independent_transform(assets_dir, sample_art):
+    """幻境小图：耐久与独立卡图变换缺失/错误时，应分别改变输出。"""
+    from bwpdiy.render.duo import render_field_portrait
+    lib = AssetLibrary(assets_dir)
+    art = {"path": str(sample_art), "offset_x": 0, "offset_y": 0,
+           "scale": 1.0, "rotate": 0}
+    five = render_field_portrait(lib, _duo_elem(), art, 5, _field_durability_elem())
+    six = render_field_portrait(lib, _duo_elem(), art, 6, _field_durability_elem())
+    zero = render_field_portrait(lib, _duo_elem(), art, 0, _field_durability_elem())
+    moved = render_field_portrait(lib, _duo_elem(), {**art, "offset_x": 8},
+                                  5, _field_durability_elem())
+    assert opaque(five) > 0
+    assert list(five.getdata()) != list(six.getdata())
+    assert list(five.getdata()) != list(zero.getdata())
+    assert list(five.getdata()) != list(moved.getdata())
+
+
+def test_render_field_portrait_rejects_invalid_durability(assets_dir):
+    """非法耐久不得被静默截断或转换，避免 BWPro 状态渲染错误。"""
+    from bwpdiy.render.duo import render_field_portrait
+    lib = AssetLibrary(assets_dir)
+    for value in (-1, True, 1.5, 10000000000):
+        with pytest.raises(ValueError, match="耐久"):
+            render_field_portrait(lib, _duo_elem(), None, value, _field_durability_elem())
+
+
+def test_render_field_portrait_without_frame_keeps_durability_and_bounds(
+        assets_dir, sample_art):
+    """无斜框仍保留耐久；10 位数字必须扩大边界而不是被裁掉。"""
+    from bwpdiy.render.duo import render_field_portrait, render_portrait
+    lib = AssetLibrary(assets_dir)
+    art = {"path": str(sample_art)}
+    bare = render_portrait(lib, _duo_elem(), art, None, with_frame=False)
+    field = render_field_portrait(lib, _duo_elem(), art, 5,
+                                  _field_durability_elem(), with_frame=False)
+    assert list(field.getdata()) != list(bare.getdata())
+    wide = render_field_portrait(lib, _duo_elem(), art, 9999999999,
+                                 _field_durability_elem())
+    bbox = wide.getchannel("A").getbbox()
+    assert bbox is not None
+    assert bbox[0] > 0 and bbox[1] > 0
+    assert bbox[2] < wide.width and bbox[3] < wide.height
+
+
 def test_render_portrait_without_frame(assets_dir, sample_art):
     """with_frame=False：只画底图+菱形裁剪头像（不画斜方框/派系标），画布更小。"""
     from bwpdiy.render.duo import render_portrait

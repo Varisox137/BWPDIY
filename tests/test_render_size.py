@@ -4,7 +4,7 @@ import pytest
 from PIL import Image
 
 from bwpdiy.render.assets import AssetLibrary
-from bwpdiy.render.duo import render_portrait
+from bwpdiy.render.duo import render_field_portrait, render_portrait
 from bwpdiy.render.entity import render_entity
 from bwpdiy.render.layout import load_layouts
 from bwpdiy.render.pipeline import render_card
@@ -170,3 +170,23 @@ def test_portrait_native_square_size_with_and_without_frame(assets_dir, sample_a
         assert doubled.size == (base.width * 2, base.height * 2)
     with pytest.raises(ValueError, match="比例不一致"):
         render_portrait(lib, elem, art, "红莲", width=200, height=100)
+
+
+def test_field_portrait_native_square_size(assets_dir, sample_art):
+    lib = AssetLibrary(assets_dir)
+    layouts = load_layouts(assets_dir)
+    elem = layouts["协战"]["elements"]["duo_frame"]
+    durability_elem = layouts["幻境"]["elements"]["durability"]
+    art = {"path": str(sample_art), "offset_x": 2, "offset_y": 3}
+    base = render_field_portrait(lib, elem, art, 12, durability_elem)
+    same = render_field_portrait(lib, elem, art, 12, durability_elem,
+                                 width=base.width, height=base.height)
+    assert same.tobytes() == base.tobytes()
+    doubled = render_field_portrait(lib, elem, art, 12, durability_elem,
+                                    width=base.width * 2)
+    by_height = render_field_portrait(lib, elem, art, 12, durability_elem,
+                                      height=base.height * 2)
+    assert doubled.size == by_height.size == (base.width * 2, base.height * 2)
+    with pytest.raises(ValueError, match="比例不一致"):
+        render_field_portrait(lib, elem, art, 12, durability_elem,
+                              width=200, height=100)

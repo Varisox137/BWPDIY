@@ -234,6 +234,7 @@ render_field_portrait(
     with_frame: bool = True,
     width: int | None = None,
     height: int | None = None,
+    info: dict | None = None,
 ) -> Image.Image
 ```
 
@@ -241,13 +242,13 @@ render_field_portrait(
 from bwpdiy.render.duo import render_field_portrait
 
 layouts = load_layouts(assets)
+field_layout = layouts["幻境小图"]["elements"]
 field = render_field_portrait(
-    lib, layouts["协战"]["elements"]["duo_frame"], art,
-    5, layouts["幻境"]["elements"]["durability"])
+    lib, field_layout["duo_frame"], art, 5, field_layout["durability"])
 field.save("field_portrait.png")
 ```
 
-`art_ref` 使用独立于大卡 `artwork` 的小图变换。`durability` 为 0–9999999999 的非负整数，0 也绘制；右下角使用 `stats/intensity.png` 大图标和固定白色位图数字，入口不提供颜色参数，也不读取大卡 `durability_color`。`durability_elem` 取幻境全局布局的 `durability` 元素。`with_frame=False` 省略斜框但保留菱形卡图与耐久。`width/height` 遵循相同的原生重绘规则，多位数会计入输出边界。
+`art_ref` 使用独立于大卡 `artwork` 的小图变换。`elem` 与 `durability_elem` 均取独立 `幻境小图` 布局，采用 2 倍实际画布坐标，分别控制底图中心和耐久中心，不再读取协战或大卡幻境布局。`durability` 为 0–9999999999 的非负整数，0 也绘制；右下角使用 `stats/intensity.png` 大图标和固定白色位图数字，入口不提供颜色参数，也不读取大卡 `durability_color`。小图不绘制 `highlight_1` 橙色高光和派系标，仅保留 `frame_1` 框线。`with_frame=False` 省略框线但保留菱形卡图与耐久。`width/height` 遵循相同的原生重绘规则，多位数会计入输出边界；可选 `info` 回填 `crop_origin`，供布局编辑器换算覆盖层坐标。
 
 ## 6. 机制描述框 `render_mechanism`
 

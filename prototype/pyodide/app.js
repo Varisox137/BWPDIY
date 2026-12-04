@@ -584,7 +584,7 @@ document.getElementById("artwork").addEventListener("change", async event => {
   artworkPath = `artwork.${extension}`;
   artworkName = file.name;
   updateArtworkLabel();
-  log(`已在浏览器读取 ${file.name}，未上传服务器`);
+  log(`已在浏览器读取卡图（${file.size} 字节），未上传服务器`);
   scheduleDraftSave();
   scheduleNormalPreview(currentRenderKind, 0);
 });
@@ -634,7 +634,7 @@ function diagnosticsReport() {
   return [
     "BWPDIY 在线本地版诊断（不含卡名、描述和卡图数据）",
     `时间：${new Date().toISOString()}`,
-    `页面：${location.href}`,
+    `页面：${location.origin + location.pathname}`,
     `浏览器：${navigator.userAgent}`,
     `在线：${navigator.onLine}；初始化：${document.body.dataset.ready}；渲染次数：${renderCount}`,
     `导出阶段：${exportStage}；当前 PNG：${currentPng ? currentPng.size : 0} 字节`,

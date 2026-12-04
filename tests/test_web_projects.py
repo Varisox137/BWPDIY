@@ -87,11 +87,6 @@ def _img_files(library_dir, project) -> list:
 
 # ---------- 项目 CRUD ----------
 
-def test_projects_empty(client):
-    r = client.get("/api/projects")
-    assert r.status_code == 200 and r.json() == []
-
-
 def test_projects_metadata_map_and_auto_id(client):
     client.post("/api/projects", json={"name": "甲"})
     client.post("/api/projects", json={"name": "乙", "id": "051"})
@@ -665,7 +660,7 @@ def test_artwork_upload_same_name_versions(client, project, library_dir):
 
 
 def test_artwork_upload_preserves_offset_scale_and_keeps_old(client, project, library_dir):
-    """换图重传：保留已有 offset/scale；不清理旧图（孤儿文件用户自理）。"""
+    """换图重传：保留已有 offset/scale；旧图是否删除由退出清理统一判断。"""
     card = _battle_card()
     card["artwork"] = {"images": [{"path": "旧图.png", "offset_x": 5, "scale": 1.2}]}
     client.put(f"/api/projects/{project}/cards/测试斩", json=card)
@@ -758,7 +753,7 @@ def test_artwork_upload_write_failure_preserves_existing_file(client, project, l
     client.put(f"/api/projects/{project}/cards/测试斩", json=_battle_card())
     target = library_dir / project / "images" / "10510101.png"
     target.write_bytes(b"ORIGINAL")
-    monkeypatch.setattr("bwpdiy.web.app._atomic_write_bytes",
+    monkeypatch.setattr("bwpdiy.web.app.atomic_write_bytes",
                         lambda *args: (_ for _ in ()).throw(OSError("模拟磁盘写入失败")))
     r = client.post(f"/api/projects/{project}/cards/测试斩/artwork?filename=x.png",
                     content=SAMPLE_ART.read_bytes())

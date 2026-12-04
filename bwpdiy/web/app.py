@@ -9,7 +9,6 @@ import copy
 import json
 import os
 import shutil
-import tempfile
 import threading
 import time
 from io import BytesIO
@@ -57,6 +56,7 @@ from bwpdiy.store import (
     save_mechanism,
     save_project_id,
 )
+from bwpdiy.store.projects import _expand_shorthand_id, artwork_file_in_use, atomic_write_bytes
 from bwpdiy.store.schema import layout_numbers_valid
 from bwpdiy.web.sample_cards import SAMPLE_CARDS
 
@@ -65,21 +65,6 @@ _SAMPLE_ART = Path(__file__).parent / "sample_art.png"  # 缺图占位（与样�
 
 # 空闲统计排除的被动轮询路径（前端自动请求：更新检查每 1min、下载中进度每 1s，不算用户操作）
 _IDLE_EXCLUDE_PATHS = {"/api/update/check", "/api/update/progress"}
-
-
-def _atomic_write_bytes(path: Path, data: bytes) -> None:
-    """同目录临时文件 + os.replace，写入失败不得截断已存在的卡图。"""
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(data)
-        os.replace(tmp, path)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
 
 
 def _png_response(img: Image.Image, headers: dict | None = None) -> Response:
@@ -551,7 +536,7 @@ def create_app(assets_dir: Path, static_dir: Path | None = None,
         落盘，对齐 BWPro 按 id 取卡图的约定；同 id 复用同名文件（覆盖写），不同版本不同 id 各自成文。
         若目标图已被其他卡组引用，改用 _2/_3 后缀，
         避免新卡上传覆盖旧卡图片；同组多版本仍共享并允许覆盖。
-        修改 id 不重命名已有卡图（其他卡可能正引用该文件）；不做旧图清理（孤儿文件用户自理）。
+        修改 id 不重命名已有卡图（其他卡可能正引用该文件）；未引用图片由退出清理处理。
         图片真实性/像素上限在写盘前校验；写盘后走 save_card 更新 artwork.images[0].path
         （保留已有 offset/scale），schema 不过则删图回滚（仅当本次真正写了新文件）。
         """
@@ -584,7 +569,6 @@ def create_app(assets_dir: Path, static_dir: Path | None = None,
         for field in ("shikigami", "shikigami1", "shikigami2"):
             if field in request.query_params:
                 card_data[field] = request.query_params[field]
-        from bwpdiy.store.projects import _expand_shorthand_id, artwork_file_in_use
         _expand_shorthand_id(library_dir / project, card_data)  # 两位简写与保存同口径展开
         ensure_card_id(library_dir, project, card_data)
         stem = card_data["id"]
@@ -619,7 +603,7 @@ def create_app(assets_dir: Path, static_dir: Path | None = None,
         try:
             old_bytes = target.read_bytes() if target.is_file() else None
             if old_bytes != data:
-                _atomic_write_bytes(target, data)  # 同名同内容复用；异常不得截断旧图
+                atomic_write_bytes(target, data)  # 同名同内容复用；异常不得截断旧图
         except OSError as e:
             raise HTTPException(422, f"卡图写盘失败: {e}") from e
         try:
@@ -628,7 +612,7 @@ def create_app(assets_dir: Path, static_dir: Path | None = None,
             if old_bytes is None:
                 target.unlink(missing_ok=True)  # schema 不过：删图回滚，不留孤儿文件
             elif old_bytes != data:
-                _atomic_write_bytes(target, old_bytes)  # 同名覆盖：还原原文件内容
+                atomic_write_bytes(target, old_bytes)  # 同名覆盖：还原原文件内容
             raise
         return {"ok": True, "path": filename, "id": card_data["id"]}
 

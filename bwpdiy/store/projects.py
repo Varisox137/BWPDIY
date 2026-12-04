@@ -3,7 +3,7 @@
 目录结构（library/ 为用户数据，gitignore）：
     library/<项目名>/project.yaml                  项目元数据（三位 ID 与可留空发布日期）
     library/<项目名>/shikigami/<任意文件名>.yaml   式神卡（主要式神上限 MAX_SHIKIGAMI 组）
-    library/<项目名>/cards/<任意文件名>.yaml       非式神卡，单项目上限 MAX_CARDS 组
+    library/<项目名>/cards/<任意文件名>.yaml       其他卡牌与衍生物式神，单项目上限 MAX_CARDS 组
     library/<项目名>/images/                       卡图原图
     library/mechanisms/<机制名>[@<版本日期>].yaml  机制描述框（统一存储，可全局或归属项目/式神）
 
@@ -102,7 +102,7 @@ def _read_yaml(path: Path):
     """宽松读取：损坏/非映射返回 None（供列表与联动遍历容错）。"""
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (yaml.YAMLError, OSError):
+    except (yaml.YAMLError, OSError, UnicodeError):
         return None
     return data if isinstance(data, dict) else None
 
@@ -236,7 +236,7 @@ def load_project(library: Path, project: str) -> dict:
         return {"id": "", "release_date": ""}
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (yaml.YAMLError, OSError) as e:
+    except (yaml.YAMLError, OSError, UnicodeError) as e:
         raise StoreError(f"项目元数据不是合法的 yaml：{project}", code="invalid_data") from e
     if data is None:
         return {"id": "", "release_date": ""}
@@ -438,7 +438,7 @@ def load_card(library: Path, project: str, card_name: str) -> dict:
         raise StoreError(f"卡牌不存在：{project}/{card_name}", code="not_found")
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except yaml.YAMLError as e:
+    except (yaml.YAMLError, OSError, UnicodeError) as e:
         raise StoreError(f"卡牌文件不是合法的 yaml：{project}/{card_name}（{e}）",
                          code="invalid_data") from e
     if data is None:
@@ -824,14 +824,12 @@ def delete_card(library: Path, project: str, card_name: str) -> None:
     path.unlink()
 
 
-def _dump_yaml(path: Path, data: dict) -> None:
-    """中文不转义、键序稳定（插入序）；临时文件 + os.replace 原子写，防半截 yaml。"""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    text = yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
+def atomic_write_bytes(path: Path, data: bytes) -> None:
+    """同目录临时文件 + os.replace，写入失败不得截断已有文件。"""
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(text)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
         os.replace(tmp, path)
     except BaseException:
         try:
@@ -839,6 +837,13 @@ def _dump_yaml(path: Path, data: dict) -> None:
         except OSError:
             pass
         raise
+
+
+def _dump_yaml(path: Path, data: dict) -> None:
+    """中文不转义、键序稳定（插入序）；原子写，防半截 yaml。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
+    atomic_write_bytes(path, text.encode("utf-8"))
 
 
 # ---------- 机制 CRUD（全局共享池 library/mechanisms/，文件名=机制名[@版本日期]） ----------
@@ -864,7 +869,7 @@ def load_mechanism(library: Path, name: str) -> dict:
         raise StoreError(f"机制不存在：{name}", code="not_found")
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except yaml.YAMLError as e:
+    except (yaml.YAMLError, OSError, UnicodeError) as e:
         raise StoreError(f"机制文件不是合法的 yaml：{name}（{e}）",
                          code="invalid_data") from e
     if data is None:

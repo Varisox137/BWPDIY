@@ -72,8 +72,8 @@ _DATE_RE = re.compile(r"^\d{8}$")
 
 
 def _validate_version_date(v) -> list[str]:
-    """版本日期（v1.6.1 起 8 位数字 YYYYMMDD）：可缺省/空串（保存时由 store 填当前
-    系统日期）；否则须为合法 8 位数字日期。旧带短横线数据由 store 读取/保存时归一。"""
+    """版本日期：可缺省/空串（保存时由 store 填当前系统日期）；
+    否则须为合法 8 位数字 YYYYMMDD 日期。"""
     if v is None or v == "":
         return []
     if not isinstance(v, str) or not _DATE_RE.match(v):

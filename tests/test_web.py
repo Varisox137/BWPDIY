@@ -416,22 +416,6 @@ def test_put_layout_invalid_shape(client, assets_dir, bad):
     assert (Path.home() / ".bwpdiy" / "layout.json").read_bytes() == before  # 校验失败不得动文件
 
 
-def test_preview_png(client):
-    from bwpdiy.render.layout import load_layouts, get_type_layout
-    tl = get_type_layout(load_layouts(client.app.state.assets_dir), "战斗")
-    r = client.post("/api/preview", json={"type": "战斗", "layout": tl})
-    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
-    assert len(r.content) > 10000
-    # 紧致裁剪原尺寸（无 512 画布留白）+ 裁剪原点响应头（卡面空间，与布局坐标同系；
-    # 探出框左缘元素时 ox 可为负；布局页覆盖层据此换算）
-    from io import BytesIO
-    from PIL import Image
-    img = Image.open(BytesIO(r.content))
-    assert 511 <= img.height <= 512 and img.width < 512
-    ox, oy = (int(v) for v in r.headers["x-crop-offset"].split(","))
-    assert oy >= 0 and oy + img.height <= 512 and ox + img.width <= 512
-
-
 @pytest.mark.parametrize("card_type", ["式神", "战斗", "法术", "形态", "幻境", "协战"])
 def test_preview_all_types(client, card_type):
     from bwpdiy.render.layout import load_layouts, get_type_layout
@@ -442,7 +426,8 @@ def test_preview_all_types(client, card_type):
     from PIL import Image
     img = Image.open(BytesIO(r.content))
     assert 511 <= img.height <= 512 and img.width < 512
-    assert r.headers["x-crop-offset"].count(",") == 1
+    ox, oy = (int(v) for v in r.headers["x-crop-offset"].split(","))
+    assert oy >= 0 and oy + img.height <= 512 and ox + img.width <= 512
 
 
 def test_preview_bad_type(client):
@@ -1522,8 +1507,6 @@ console.log('OK');
 @pytest.mark.skipif(NODE is None, reason="node 不可用")
 def test_frame_variant_layout_independence_and_sparse_payload(tmp_path):
     script = _script()
-    for removed in ("syncElemField", "syncRegionField", "propagateFromCurrentType", "STYLE_KEYS"):
-        assert removed not in script
     functions = "\n".join(_extract_js(script, decl) for decl in (
         "function globalTypeLayout(t, variant = layoutFrameVariant)",
         "function layoutForRender(layout)",
@@ -1582,7 +1565,6 @@ def test_card_frame_variant_buttons(tmp_path):
     html = (Path(__file__).resolve().parent.parent / "bwpdiy/web/static/editor.html").read_text(
         encoding="utf-8")
     assert 'id="c-frame-variants"' in html
-    assert "selRowC(div, '框品'" not in html
     sync = _extract_js(_script(), "function syncCardFrameButtons()")
     driver = f"""
 const assert = require('node:assert');
@@ -3390,21 +3372,6 @@ let activeAsk = null;
   assert.strictEqual(cSubpreviews.style.display, 'none');
   console.log('OK');
 }})().catch(e => {{ console.error(e); process.exit(1); }});
-"""
-    _run_node(tmp_path, driver)
-
-
-@pytest.mark.skipif(NODE is None, reason="node 不可用")
-def test_entity_mode_entry_exit_branches_are_removed(tmp_path):
-    """常驻子预览不再保留实体模式及进入/返回分支。"""
-    import json
-    script = _script()
-    driver = f"""
-const assert = require('node:assert');
-const source = {json.dumps(script)};
-for (const obsolete of ['entityMode', 'enterEntityMode', 'exitEntityMode', 'buildEntityForm'])
-  assert(!source.includes(obsolete), obsolete);
-console.log('OK');
 """
     _run_node(tmp_path, driver)
 

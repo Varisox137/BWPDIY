@@ -51,6 +51,7 @@ class OnlineLogService:
         self._token = ""
         self._auth_failures: dict[str, list[float]] = {}
         self._auth_lock = threading.Lock()
+        self._last_auth_cleanup = time.monotonic()
         self._stop = threading.Event()
         self._rotation_thread = None
         self.rotate()
@@ -62,6 +63,14 @@ class OnlineLogService:
     def authenticate(self, header: str | None, client: str) -> bool:
         now = time.monotonic()
         with self._auth_lock:
+            if now - self._last_auth_cleanup >= AUTH_FAILURE_WINDOW:
+                for source, stamps in list(self._auth_failures.items()):
+                    recent = [stamp for stamp in stamps if now - stamp < AUTH_FAILURE_WINDOW]
+                    if recent:
+                        self._auth_failures[source] = recent
+                    else:
+                        del self._auth_failures[source]
+                self._last_auth_cleanup = now
             failures = [stamp for stamp in self._auth_failures.get(client, [])
                         if now - stamp < AUTH_FAILURE_WINDOW]
             if len(failures) >= AUTH_FAILURE_LIMIT:

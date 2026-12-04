@@ -647,16 +647,15 @@ def test_load_card_missing(lib):
         load_card(lib, "山风", "无此卡")
 
 
-def test_load_card_invalid_yaml(lib):
+@pytest.mark.parametrize("content", [
+    "- 这不是映射",
+    "a: [未闭合",
+    b"\xff\xfe\x00invalid-utf8",
+])
+def test_load_card_rejects_invalid_yaml(lib, content):
     create_project(lib, "山风")
-    (lib / "山风" / "cards" / "坏.yaml").write_text("- 这不是映射", encoding="utf-8")
-    with pytest.raises(StoreError, match="yaml"):
-        load_card(lib, "山风", "坏")
-
-
-def test_load_card_broken_yaml_syntax(lib):
-    create_project(lib, "山风")
-    (lib / "山风" / "cards" / "坏.yaml").write_text("a: [未闭合", encoding="utf-8")
+    path = lib / "山风" / "cards" / "坏.yaml"
+    path.write_bytes(content.encode("utf-8") if isinstance(content, str) else content)
     with pytest.raises(StoreError, match="yaml"):
         load_card(lib, "山风", "坏")
 
@@ -1419,15 +1418,18 @@ def test_cleanup_unused_images(lib):
     assert (images / "notes.txt").is_file()  # 非图片不动
 
 
-def test_cleanup_preserves_all_images_when_any_yaml_is_broken(lib):
-    """损坏 YAML 不可按“无引用”处理：整个项目跳过清理，避免二次数据损失。"""
+@pytest.mark.parametrize("content", ["name: [unterminated", b"\xff\xfe\x00invalid-utf8"])
+def test_cleanup_preserves_all_images_when_any_yaml_is_broken(lib, content):
+    """损坏或不可解码 YAML 不可按“无引用”处理：跳过清理，避免二次数据损失。"""
     create_project(lib, "山风")
     save_card(lib, "山风", "斩",
               {**FIGHT, "shikigami": "", "artwork": {"images": [{"path": "used.png"}]}})
     images = lib / "山风" / "images"
     (images / "used.png").write_bytes(b"used")
     (images / "orphan.png").write_bytes(b"orphan")
-    (lib / "山风" / "cards" / "斩.yaml").write_text("name: [unterminated", encoding="utf-8")
+    path = lib / "山风" / "cards" / "斩.yaml"
+    path.write_bytes(content.encode("utf-8") if isinstance(content, str) else content)
+    assert list_cards(lib, "山风")["cards"][0]["name"] is None
     assert cleanup_unused_images(lib) == []
     assert (images / "used.png").is_file() and (images / "orphan.png").is_file()
 

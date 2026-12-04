@@ -158,6 +158,18 @@ def test_online_mobile_preview_and_save_dialog_structure():
     assert '"/ui-utils.js"' in sw
 
 
+def test_online_diagnostic_logs_exclude_user_content():
+    app = (PROTOTYPE_DIR / "app.js").read_text(encoding="utf-8")
+    library = (PROTOTYPE_DIR / "library.js").read_text(encoding="utf-8")
+    for source in (app, library):
+        for line in source.splitlines():
+            if "log(" in line:
+                assert "file.name" not in line and "workTitle(" not in line
+    diagnostics = app.split("function diagnosticsReport()", 1)[1].split("\n}", 1)[0]
+    assert "location.origin + location.pathname" in diagnostics
+    assert "location.href" not in diagnostics
+
+
 @pytest.mark.skipif(shutil.which("node") is None, reason="node 不可用")
 def test_mobile_keyboard_uses_current_focus_after_focusout_race():
     script = r"""

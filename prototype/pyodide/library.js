@@ -243,7 +243,7 @@ async function switchWork(id) {
     await draftStore.setCurrentWork(id);
     libraryIndex = await draftStore.listWorks();
     await activateWork(id, draft);
-    log(`已切换作品：${BWPDiyLibrary.workTitle(draft)}`);
+    log("已切换作品");
   } catch (error) {
     draftStatus.textContent = `切换作品失败：${error.message}`;
     log(draftStatus.textContent, true);

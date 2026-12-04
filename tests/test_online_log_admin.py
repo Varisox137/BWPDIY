@@ -20,7 +20,11 @@ def make_logs(tmp_path: Path):
     return current
 
 
-def test_log_service_auth_listing_preview_and_filename_boundary(tmp_path):
+def test_log_service_auth_listing_preview_and_filename_boundary(tmp_path, monkeypatch):
+    import prototype.pyodide.log_admin as log_admin
+
+    now = 1000.0
+    monkeypatch.setattr(log_admin.time, "monotonic", lambda: now)
     current = make_logs(tmp_path)
     service = OnlineLogService(tmp_path, current)
     try:
@@ -40,6 +44,9 @@ def test_log_service_auth_listing_preview_and_filename_boundary(tmp_path):
         for _ in range(5):
             assert not service.authenticate("Bearer wrong", "throttled")
         assert not service.authenticate(f"Bearer {service.token}", "throttled")
+        now += log_admin.AUTH_FAILURE_WINDOW + 1
+        assert not service.authenticate("Bearer wrong", "fresh")
+        assert set(service._auth_failures) == {"fresh"}
     finally:
         service.close()
 

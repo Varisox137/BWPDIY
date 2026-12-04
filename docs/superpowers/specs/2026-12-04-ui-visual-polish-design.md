@@ -10,6 +10,7 @@
 
 - `bwpdiy/web/static/editor.css`
 - `prototype/pyodide/style.css`
+- `prototype/pyodide/sw.js`（仅按项目缓存约定递增 `RESOURCE_CACHE`，不改变缓存策略）
 
 不修改 HTML 结构、JavaScript、经典脚本加载顺序、卡牌渲染、布局坐标、存储、接口或业务行为；不引入框架、Web 字体或新依赖。桌面版仍保持制作/高级布局两个主标签，在线版仍保持现有三个主标签和移动端工作区。
 

@@ -1,6 +1,6 @@
 "use strict";
 
-const RESOURCE_CACHE = "bwpdiy-online-resources-v23";
+const RESOURCE_CACHE = "bwpdiy-online-resources-v24";
 const RUNTIME_CACHE = "bwpdiy-online-runtime-v5";
 const PYODIDE_CACHE = "bwpdiy-pyodide-v0.28.3";
 const CURRENT_CACHES = [RESOURCE_CACHE, RUNTIME_CACHE, PYODIDE_CACHE];

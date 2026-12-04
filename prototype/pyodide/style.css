@@ -1,4 +1,14 @@
-body { margin: 0; font-family: sans-serif; height: 100vh; display: flex; flex-direction: column; }
+:root {
+  --ui-text: #332f28;
+  --ui-muted: #6a614f;
+  --ui-border: #c9c2b2;
+  --ui-control: #fffdf8;
+  --ui-hover: #eadfcb;
+  --ui-focus: #9d7d35;
+  --ui-accent: #d9b96a;
+  --ui-font: "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+}
+body { margin: 0; font-family: var(--ui-font); font-size: 13px; line-height: 1.5; color: var(--ui-text); height: 100vh; display: flex; flex-direction: column; }
 #topnav { display: flex; align-items: center; background: #26221c; padding: 6px 10px; position: relative; flex-shrink: 0; }
 #topnav .brand { color: #d9b96a; font-weight: bold; position: absolute; left: 50%; transform: translateX(-50%); }
 #topnav .brand a { color: inherit; }
@@ -64,6 +74,33 @@ body { margin: 0; font-family: sans-serif; height: 100vh; display: flex; flex-di
 #l-mech .mech-view h4 { color: #d9b96a; font-size: 12px; margin: 0 0 4px; text-align: center; }
 #l-mech canvas { display: block; background: #222; }
 [hidden] { display: none !important; }
+
+/* 统一控件与视觉层级：基础规则置于响应式覆盖之前。 */
+button, input, select, textarea { font: inherit; color: var(--ui-text); }
+button { box-sizing: border-box; min-height: 30px; padding: 4px 10px; border: 1px solid var(--ui-border); border-radius: 4px; background: var(--ui-control); line-height: 1.3; cursor: pointer; }
+button.navtab, button.tab { background: var(--ui-control); }
+button.navtab.active, button.tab.active, button.fv.active { background: var(--ui-accent); }
+button:disabled { cursor: default; opacity: .55; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+input, select, textarea { box-sizing: border-box; border: 1px solid var(--ui-border); border-radius: 4px; padding: 4px 6px; background: var(--ui-control); }
+input[type="checkbox"], input[type="file"] { padding: 0; border: 0; background: transparent; }
+input[type="checkbox"] { accent-color: var(--ui-focus); }
+textarea { line-height: 1.5; resize: vertical; }
+.item, .work-item { box-sizing: border-box; border: 1px solid transparent; border-radius: 4px; }
+.item { min-height: 26px; align-items: center; }
+.item.active, .work-item.active { border-color: var(--ui-focus); }
+.btnrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.btnrow button { margin: 0; }
+#c-left h4.cat, #l-sidebar h4 { color: var(--ui-muted); }
+#c-mid > div:first-child { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; }
+#c-frame-variants, #l-frame-variants { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; }
+#c-frame-variants .fv, #l-frame-variants .fv { margin: 0; }
+@media (hover: hover) {
+  button:hover:not(:disabled) { background: var(--ui-hover); border-color: #ad9d7c; }
+  button.navtab.active:hover, button.tab.active:hover, button.fv.active:hover { background: var(--ui-accent); }
+  .item:hover:not(.active), .work-item:hover:not(.active) { background: var(--ui-hover); }
+}
+
 @media (max-width: 1050px) {
   #topnav .brand { display: none; }
   #c-left { width: 210px; }

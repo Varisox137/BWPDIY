@@ -1751,37 +1751,6 @@
       }
     }
   },
-  "幻境小图": {
-    "elements": {
-      "duo_frame": {
-        "kind": "duo_frame",
-        "pos": [
-          91,
-          91
-        ],
-        "back_size": 112,
-        "frame_size": 134,
-        "frame_offset": [
-          0,
-          -2
-        ]
-      },
-      "durability": {
-        "kind": "stat",
-        "field": "durability",
-        "pos": [
-          119,
-          119
-        ],
-        "icon_size": 70,
-        "num_offset": [
-          1,
-          3
-        ],
-        "font_size": 52
-      }
-    }
-  },
   "机制": {
     "name_size": 26,
     "text_size": 24,
@@ -1806,6 +1775,37 @@
           6,
           6
         ]
+      }
+    }
+  },
+  "幻境小图": {
+    "elements": {
+      "duo_frame": {
+        "kind": "duo_frame",
+        "pos": [
+          91,
+          91
+        ],
+        "back_size": 112,
+        "frame_size": 134,
+        "frame_offset": [
+          0,
+          -2
+        ]
+      },
+      "durability": {
+        "kind": "stat",
+        "field": "durability",
+        "pos": [
+          124,
+          121
+        ],
+        "icon_size": 42,
+        "num_offset": [
+          0,
+          2
+        ],
+        "font_size": 32
       }
     }
   }

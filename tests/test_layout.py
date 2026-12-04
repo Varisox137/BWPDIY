@@ -78,7 +78,7 @@ def test_entity_layout_backfilled(tmp_path):
     field = layouts["幻境小图"]["elements"]
     assert field["duo_frame"]["pos"] == [91, 91]
     assert field["duo_frame"]["back_size"] == 112
-    assert field["durability"]["pos"] == [119, 119]
+    assert field["durability"]["pos"] == [124, 121]
 
 
 def test_field_portrait_layout_independent_from_sources(tmp_path):

@@ -74,6 +74,7 @@
 
 ## 工程纪律
 
+- 前端设计、交互修改与浏览器验收遵循 `.kimi-code/skills/bwpdiy-frontend/SKILL.md`；通用 `webapp-testing`、`frontend-design`、`web-design-guidelines` 为用户级共享技能。
 - 测试：`PYTHONIOENCODING=utf-8 ./.venv/Scripts/python.exe -m pytest -q`；优先跑受影响测试，发布前全量验证。
 - 依赖用 uv（`uv add` / `uv sync`），不用 pip 直装。
 - 中文 conventional commit；每次 commit 后 `git push`（失败不阻塞，汇报即可）；rebase/reset/分支操作先问。

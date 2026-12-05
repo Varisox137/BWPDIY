@@ -1,7 +1,7 @@
 "use strict";
 
-const RESOURCE_CACHE = "bwpdiy-online-resources-v25";
-const RUNTIME_CACHE = "bwpdiy-online-runtime-v6";
+const RESOURCE_CACHE = "bwpdiy-online-resources-v26";
+const RUNTIME_CACHE = "bwpdiy-online-runtime-v7";
 const PYODIDE_CACHE = "bwpdiy-pyodide-v0.28.3";
 const CURRENT_CACHES = [RESOURCE_CACHE, RUNTIME_CACHE, PYODIDE_CACHE];
 const STATIC_PATHS = new Set(["/", "/index.html", "/style.css", "/storage.js", "/library.js",

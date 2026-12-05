@@ -1,8 +1,8 @@
 """文本层：矩形文本区排版（自动换行、逐行居中、字号递减适配、掩膜墨迹避让、关键字异色、内嵌图标）。
 
 卡牌可选 smart/off（旧 wrap 为 smart 兼容别名）：smart 独立开头纯关键字短句并比较条件类候选断行；
-全局优先最大字号，20/16/12 及以下分别要求至少 4/5/6 行；同字号再比较语义与断行美观，
-最终缩窄临时文本区均衡行长，不增加断行罚项或修改布局；off 仅显式分行，可指定字号。
+全局优先最大字号，20/16/12 及以下分别要求至少 4/5/6 行；同字号先选最少行数，再比较语义与断行美观，
+同行数时缩窄临时文本区均衡行长，不增加断行罚项或修改布局；off 仅显式分行，可指定字号。
 所有公开排版入口至少保留 4px 四边内边距。
 描述行间空白随实际字号取字高的 1/3；换行与水平居中按整行文字掩膜的最紧边界测宽，
 段内 advance/字距保持不变。
@@ -529,7 +529,7 @@ def _minimum_line_count(size: int) -> int:
 def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
          row_runs: dict | None, icon_variant: str | None = None,
          inline_faction_style: int = 1, text_layout: str = "smart"):
-    """字号尽可能大优先；同字号再比较语义与断行美观，小字号另设最低行数。"""
+    """字号尽可能大优先；同字号先比较行数，再比较语义与断行美观，小字号另设最低行数。"""
     candidates = (_smart_candidates(items) if text_layout == "smart"
                   else [(items, 0, False, 0)])
     max_size, min_size = region["font_range"]
@@ -537,7 +537,9 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
 
     def best_at_size(size, target_region=region, minimum_lines=1):
         font = lib.font(target_region["font"], size)
-        max_dy = int(_line_height(font, target_region.get("_line_gap")) / 2)
+        max_dy = (int(_line_height(font, target_region.get("_line_gap")) / 2)
+                  if row_runs else 0)
+        best = None
         for dy in range(0, max_dy + 1):
             choices = []
             for candidate, semantic_breaks, keyword_first, index in candidates:
@@ -552,42 +554,60 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
                         semantic_breaks, keyword_first, index)
                     choices.append((score, lines))
             if choices:
-                return font, min(choices, key=lambda choice: choice[0])[1]
-        return None
+                choice = min(choices, key=lambda choice: choice[0])
+                if best is None or choice[0] < best[0]:
+                    best = choice
+                if len(choice[1]) == minimum_lines:
+                    break
+        return (font, best[1]) if best is not None else None
 
-    def balanced(fitted):
-        """最终字号不变，缩窄临时文本区至行数即将增加的上一档，均衡各行长度。"""
+    def balanced(fitted, minimum_lines):
+        """字号不变，先接受更少行数；行数相同时缩窄临时文本区均衡行长。"""
         font, lines = fitted
         if text_layout != "smart" or len(lines) < 2:
             return fitted
-        low, high = 1, int(region["width"])
-        best = fitted
-        base_penalties = _break_penalties([line for line, _, _ in lines])
-        while low < high:
-            width = (low + high) // 2
-            trial = best_at_size(font.size, dict(region, width=width))
-            if (trial is not None and len(trial[1]) == len(lines)
-                    and _break_penalties([line for line, _, _ in trial[1]]) <= base_penalties):
-                best = trial
-                high = width
-            else:
-                low = width + 1
-        final = best_at_size(font.size, dict(region, width=low))
-        if (final is not None and len(final[1]) == len(lines)
-                and _break_penalties([line for line, _, _ in final[1]]) <= base_penalties):
-            return final
-        return best
+        while True:
+            low, high = 1, int(region["width"])
+            best = fitted
+            base_penalties = _break_penalties([line for line, _, _ in lines])
+            fewer = None
+            while low < high:
+                width = (low + high) // 2
+                trial = best_at_size(font.size, dict(region, width=width))
+                if trial is not None and minimum_lines <= len(trial[1]) < len(lines):
+                    fewer = trial
+                    break
+                if (trial is not None and len(trial[1]) == len(lines)
+                        and _break_penalties([line for line, _, _ in trial[1]]) <= base_penalties):
+                    best = trial
+                    high = width
+                else:
+                    low = width + 1
+            if fewer is None:
+                final = best_at_size(font.size, dict(region, width=low))
+                if final is not None and minimum_lines <= len(final[1]) < len(lines):
+                    fewer = final
+                elif (final is not None and len(final[1]) == len(lines)
+                        and _break_penalties([line for line, _, _ in final[1]]) <= base_penalties):
+                    best = final
+            if fewer is None:
+                return best
+            fitted = fewer
+            lines = fewer[1]
+            if len(lines) < 2:
+                return fitted
 
     if text_layout == "smart":
         for size in range(max_size, min_size - 1, -1):
-            fitted = best_at_size(size, minimum_lines=_minimum_line_count(size))
+            minimum_lines = _minimum_line_count(size)
+            fitted = best_at_size(size, minimum_lines=minimum_lines)
             if fitted is not None:
-                return balanced(fitted)
+                return balanced(fitted, minimum_lines)
         # 极小文本框可能没有任何满足最低行数的解；仍给出最大字号的可读结果。
         for size in range(max_size, min_size - 1, -1):
             fitted = best_at_size(size)
             if fitted is not None:
-                return balanced(fitted)
+                return balanced(fitted, 1)
         return None
 
     for size in range(max_size, min_size - 1, -1):

@@ -112,6 +112,39 @@ def test_smart_balances_line_lengths_by_narrowing_temporary_region(assets_dir):
     assert region["width"] == original_width
 
 
+def test_smart_narrowing_prefers_fewer_lines_at_same_font(assets_dir, monkeypatch):
+    """缩宽搜索若发现更少行数，应重新以其为基准，而非坚持首次排版的行数。"""
+    from bwpdiy.render.text import _fit, parse_items
+    lib = AssetLibrary(assets_dir)
+    region = rect_region(0, 0, 200, 300, font_range=[24, 24])
+
+    def fake_layout(candidate, font, target_region, wrap, row_runs, **kwargs):
+        count = 2 if target_region["width"] <= 100 else 3
+        return [(candidate[:1], 100, 150 + i * 30) for i in range(count)]
+
+    monkeypatch.setattr("bwpdiy.render.text._layout_at_size", fake_layout)
+    fitted = _fit(parse_items("甲乙丙丁"), region, lib, None, text_layout="smart")
+    assert fitted is not None
+    assert fitted[0].size == 24
+    assert len(fitted[1]) == 2
+
+
+def test_smart_vertical_offsets_choose_fewest_lines(assets_dir, monkeypatch):
+    """避让角标的竖直候选也以行数优先，不能采用第一个仅可排下的位置。"""
+    from bwpdiy.render.text import _fit, parse_items
+    lib = AssetLibrary(assets_dir)
+    region = rect_region(0, 0, 200, 300, font_range=[24, 24])
+
+    def fake_layout(candidate, font, target_region, wrap, row_runs, dy=0, **kwargs):
+        count = 2 if dy >= 1 else 3
+        return [(candidate[:1], 100, 150 + i * 30) for i in range(count)]
+
+    monkeypatch.setattr("bwpdiy.render.text._layout_at_size", fake_layout)
+    fitted = _fit(parse_items("甲乙丙丁"), region, lib, {0: ((0, 0),)}, text_layout="smart")
+    assert fitted is not None
+    assert len(fitted[1]) == 2
+
+
 def test_smart_wrap_keeps_highlight_on_one_line_without_extra_line(assets_dir):
     lib = AssetLibrary(assets_dir)
     font36 = lib.font("desc", 36)

@@ -885,6 +885,14 @@ def test_portrait_preview_field_durability_and_fixed_white(client, project, libr
         f"/api/projects/{project}/cards/测试幻境/portrait_preview",
         json={"card": {**saved, "durability_color": "red"}})
     assert red.status_code == 200 and red.content == base.content
+    doubled = client.post(
+        f"/api/projects/{project}/cards/测试幻境/portrait_preview",
+        json={"card": {**saved, "portrait": {**saved["portrait"], "scale": 2}}})
+    single = client.post(
+        f"/api/projects/{project}/cards/测试幻境/portrait_preview",
+        json={"card": {**saved, "portrait": {**saved["portrait"], "scale": 1}}})
+    assert doubled.status_code == 200 and doubled.content == base.content
+    assert single.status_code == 200 and single.content != base.content
 
 
 def test_portrait_preview_rejects_non_shikigami(client, project):

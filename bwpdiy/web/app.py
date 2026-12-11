@@ -511,7 +511,8 @@ def create_app(assets_dir: Path, static_dir: Path | None = None,
         portrait = card_data.get("portrait")
         portrait = portrait if isinstance(portrait, dict) else {}
         art_ref = _resolve_art_ref(card_data, library_dir / project / "images",
-                                   transform=portrait)
+                                   transform=portrait,
+                                   default_scale=2.0 if ctype == "幻境" else 1.0)
         try:
             lib = get_library(Path(assets_dir))
             with_frame = portrait.get("frame", True) is not False
@@ -716,10 +717,10 @@ def create_app(assets_dir: Path, static_dir: Path | None = None,
 
 
 def _resolve_art_ref(card: dict, images_dir: Path,
-                     transform: dict | None = None) -> dict | None:
+                     transform: dict | None = None, default_scale: float = 1.0) -> dict | None:
     """首图路径解析：缺省 <id 或卡名>.png（id 留空回退卡名），相对路径基于项目 images/；
     resolve(strict)+relative_to 双重越界防护（符号链接被 strict resolve 解析后拦截）。
-    缺图/越界 → None。transform 非空时按四键提取变换（缺省 0/0/1.0/0，bool 不算数）。"""
+    缺图/越界 → None。transform 非空时按四键提取变换（缩放缺省 default_scale，bool 不算数）。"""
     images = card.get("artwork", {})
     images = images.get("images") if isinstance(images, dict) else None
     first = images[0] if isinstance(images, list) and images else None
@@ -738,7 +739,7 @@ def _resolve_art_ref(card: dict, images_dir: Path,
     art = {"path": str(art_path)}
     if transform is not None:
         for k, default in (("offset_x", 0), ("offset_y", 0),
-                           ("scale", 1.0), ("rotate", 0)):
+                           ("scale", default_scale), ("rotate", 0)):
             v = transform.get(k)
             art[k] = (v if isinstance(v, (int, float))
                       and not isinstance(v, bool) else default)

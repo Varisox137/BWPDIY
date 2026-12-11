@@ -844,6 +844,20 @@ def test_render_field_portrait_durability_and_independent_transform(assets_dir, 
     assert list(five.getdata()) != list(moved_frame.getdata())
 
 
+def test_field_portrait_default_art_scale_is_two(assets_dir, sample_art):
+    """幻境小图缺省卡图缩放为 2；显式 scale=1 仍保留旧构图。"""
+    from bwpdiy.render.duo import render_field_portrait
+    lib = AssetLibrary(assets_dir)
+    art = {"path": str(sample_art)}
+    default = render_field_portrait(lib, _field_frame_elem(), art, 5, _field_durability_elem())
+    doubled = render_field_portrait(lib, _field_frame_elem(), {**art, "scale": 2.0},
+                                    5, _field_durability_elem())
+    single = render_field_portrait(lib, _field_frame_elem(), {**art, "scale": 1.0},
+                                   5, _field_durability_elem())
+    assert list(default.getdata()) == list(doubled.getdata())
+    assert list(default.getdata()) != list(single.getdata())
+
+
 def test_render_field_portrait_uses_highlight(assets_dir, monkeypatch):
     """highlight_1 恢复参与幻境合成，禁用该素材应产生可见差异。"""
     from bwpdiy.render.duo import render_field_portrait

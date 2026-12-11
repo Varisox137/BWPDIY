@@ -51,7 +51,7 @@
 - 对局布局直接按当前 96×144 结构加载并补齐缺省元素；2.0 起不再迁移 64×96 或 `right_top` 早期配置。爆能旧 `offset` 的 1.8.8 迁移仍保留。独立 `幻境小图` 段含 `duo_frame/durability`，旧用户配置缺段/缺元素时从包内默认补齐；布局页顺序为六卡型→式神小卡→幻境小图→机制，两类小卡均以 2 倍 CSS 尺寸预览。
 - 大卡默认在 512×512 工作画布合成，最终按全部可见元素的 tightest alpha bbox 原尺寸返回；布局绝对 x 以实际牌框左缘为原点，y 以画布顶为原点。`crop=False` 仅用于内部/测试。
 - `render_card/render_entity/render_portrait/render_field_portrait` 支持可选 `width/height`：单参数按默认紧致比例推算，双参数允许取整 1px 误差；必须为正整数，边长 ≤8192、总像素 ≤6400 万。按目标原生重绘所有元素，禁止先渲染默认成品再 resize；无参数路径逐像素不变。
-- 幻境小图使用独立 `幻境小图.elements.duo_frame/durability` 布局（2 倍实际画布坐标），不读取协战或大卡幻境布局；`render_field_portrait` 接收独立 `art_ref` 和 0–9999999999 耐久，固定白字、不画派系，按高光 `highlight_1`→框线 `frame_1` 叠加。多位数计入边界，可选 `info` 回填 `crop_origin`。
+- 幻境小图使用独立 `幻境小图.elements.duo_frame/durability` 布局（2 倍实际画布坐标），不读取协战或大卡幻境布局；`render_field_portrait` 接收独立 `art_ref`（缺省 `scale=2.0`，显式值不变）和 0–9999999999 耐久，固定白字、不画派系，按高光 `highlight_1`→框线 `frame_1` 叠加。多位数计入边界，可选 `info` 回填 `crop_origin`。
 - `render_mechanism` 支持 `chars_per_line` 与 `font_scale`，不要求保持比例：字数决定文本宽与框宽；倍率同步缩放文字、文本区、框宽/横向偏移和框行高，不缩放角标。
 - 普通大卡静态绘制命令/层序列按原顺序重放，LRU 最多 8 条，不合并成单一覆盖层；缩放卡图中间图 LRU 总像素 ≤6400 万。
 - 小卡等级 0–3；0 仅绘制底框和卡图。小卡边框支持 norm/blue/black/red，state 缺省继承大卡 `frame_variant`，未设置则为 norm；对局页与小卡布局预览可临时覆盖，布局页四色共用同一小卡布局段。普通 `countdown` 与 `defeated_countdown` 均允许 0，后者另接受精确字符串 `infinity`；能量允许 0。渲染库允许能量与倒计时共存，倒计时后绘制；气绝保留能量、隐藏普通倒计时，仅灰化底框和卡图，气绝组件最后绘制。

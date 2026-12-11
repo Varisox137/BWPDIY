@@ -226,7 +226,7 @@ def _field_frame_component(lib: AssetLibrary, elem: dict, art_ref: dict | None,
             art_scale = render_scale / 2
             art = fit_artwork(art, back_box, art_ref.get("offset_x", 0) * art_scale,
                               art_ref.get("offset_y", 0) * art_scale,
-                              art_ref.get("scale", 1.0))
+                              art_ref.get("scale", 2.0))
             art.putalpha(ImageChops.multiply(art.getchannel("A"),
                                              back_fit.getchannel("A")))
             out.alpha_composite(art, box)

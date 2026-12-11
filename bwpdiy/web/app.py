@@ -480,7 +480,7 @@ def create_app(assets_dir: Path, static_dir: Path | None = None,
     async def portrait_preview(project: str, card: str, request: dict = Body(None)):
         """主要式神头像或幻境小图预览：双式神框单槽位，按布局 2 倍渲染。
 
-        变换取表单/落盘的 portrait 段（缺省 0/0/1/0）；式神派系标随 faction，
+        变换取表单/落盘的 portrait 段（式神缺省 0/0/1/0，幻境缺省 0/0/2/0）；式神派系标随 faction，
         幻境右下角追加固定白色耐久大图标与数值。缺卡图只画空槽位。
         衍生物式神不使用头像预览/导出。
         """

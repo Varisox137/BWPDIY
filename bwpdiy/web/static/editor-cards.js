@@ -1356,7 +1356,7 @@ function buildForm() {
       (!formData.portrait || formData.portrait.frame !== false);
     const port = (withPortrait && formData.portrait && typeof formData.portrait === 'object') ? formData.portrait : {};
     const setPort = (k, v) => { formData.portrait = {...(formData.portrait || {}), [k]: v}; afterEdit(); };
-    const pv = k => withPortrait ? (port[k] ?? (k === 'scale' ? 1 : 0)) : null;
+    const pv = k => withPortrait ? (port[k] ?? (k === 'scale' ? (formData.type === '幻境' ? 2 : 1) : 0)) : null;
     const ps = k => withPortrait ? (v => setPort(k, v)) : null;
     artRow(div, '卡图偏移X', artFirst.offset_x ?? 0, v => setArt('offset_x', v), pv('offset_x'), ps('offset_x'), 1, null, ['art-offset_x', 'portrait-offset_x']);
     artRow(div, '卡图偏移Y', artFirst.offset_y ?? 0, v => setArt('offset_y', v), pv('offset_y'), ps('offset_y'), 1, null, ['art-offset_y', 'portrait-offset_y']);

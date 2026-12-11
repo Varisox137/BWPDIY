@@ -3953,6 +3953,7 @@ def test_battle_migration_keeps_marker_level_zero_without_color_control(tmp_path
     driver = f"""
 const assert = require('node:assert');
 let formData = {{level: 1, level_color: 'cyan'}}, edits = 0;
+function syncBattleFormField() {{}}
 function afterEdit() {{ edits++; }}
 function element(tag) {{ return {{tag, children: [], textContent: '', value: '',
   appendChild(child) {{ this.children.push(child); return child; }} }}; }}
@@ -3970,6 +3971,77 @@ assert.strictEqual(formData.level_color, 'cyan');
 select.value = '2'; select.onchange();
 assert.strictEqual(formData.level, 2);
 assert.strictEqual(edits, 2);
+console.log('OK');
+"""
+    _run_node(tmp_path, driver)
+
+
+@pytest.mark.skipif(NODE is None, reason="node 不可用")
+def test_card_level_select_updates_extended_preview(tmp_path):
+    """扩展功能下，普通等级选择同步大卡和小卡，避免预览仍使用旧等级。"""
+    script = _script()
+    functions = "\n".join(_extract_js(script, decl) for decl in (
+        "function makeEntityState(card)", "function syncBattleFormField(key)",
+        "function levelRow(div)", "function battleRenderCard()"))
+    driver = f"""
+const assert = require('node:assert');
+const ENTITY_LEVELS = [0, 1, 2, 3];
+const LEVEL_COLOR_VALUES = new Set(['yellow']);
+const FRAME_VARIANT_VALUES = new Set(['norm']);
+const STAT_VALUE_COLOR_VALUES = new Set(['red']);
+let cards = {{shikigami: []}};
+let formData = {{type: '战斗', level: 1}};
+let battleCardState = {{...formData}}, battleEntityState = null;
+let extOptions = {{marker: true}};
+function afterEdit() {{}}
+function element(tag) {{ return {{tag, children: [], textContent: '', value: '',
+  appendChild(child) {{ this.children.push(child); return child; }} }}; }}
+const div = element('div');
+const document = {{createElement: element}};
+{functions}
+battleEntityState = makeEntityState(formData);
+levelRow(div);
+const select = div.children[0].children[0];
+select.value = '2'; select.onchange();
+assert.strictEqual(formData.level, 2);
+assert.strictEqual(battleRenderCard().level, 2);
+assert.strictEqual(battleEntityState.level, 2);
+select.value = '0'; select.onchange();
+assert.strictEqual('level' in formData, false);
+assert.strictEqual('level' in battleRenderCard(), false);
+assert.strictEqual(battleEntityState.level, 1);
+console.log('OK');
+"""
+    _run_node(tmp_path, driver)
+
+
+@pytest.mark.skipif(NODE is None, reason="node 不可用")
+def test_card_stat_edits_update_entity_preview_defaults(tmp_path):
+    """普通力量/生命编辑同步小卡默认值，其他编辑不得重置已调整的临时数值。"""
+    script = _script()
+    functions = "\n".join(_extract_js(script, decl) for decl in (
+        "function makeEntityState(card)", "function syncBattleFormField(key)",
+        "function setField(k, v)"))
+    driver = f"""
+const assert = require('node:assert');
+const ENTITY_LEVELS = [0, 1, 2, 3];
+const LEVEL_COLOR_VALUES = new Set(['yellow']);
+const FRAME_VARIANT_VALUES = new Set(['norm']);
+const STAT_VALUE_COLOR_VALUES = new Set(['red']);
+let cards = {{shikigami: []}};
+let formData = {{type: '式神', level: 1, power: 3, health: 4}};
+let battleEntityState = null;
+function afterEdit() {{}}
+{functions}
+battleEntityState = makeEntityState(formData);
+battleEntityState.power = 9;
+setField('description', '只改描述');
+assert.strictEqual(battleEntityState.power, 9);
+setField('power', 8);
+assert.strictEqual(battleEntityState.power, 8);
+assert.strictEqual(battleEntityState.health, 4);
+setField('health', 6);
+assert.strictEqual(battleEntityState.health, 6);
 console.log('OK');
 """
     _run_node(tmp_path, driver)

@@ -1229,6 +1229,7 @@ function buildForm() {
       checkRowC(div, '觉醒', !!formData.evolve, v => {
         formData.evolve = v;
         if (t === '法术' && !v) { delete formData['power+']; delete formData['health+']; }  // 非觉醒法术不可携带数值
+        syncBattleFormField('evolve');
         afterEdit(true);
       });
     }
@@ -1434,9 +1435,10 @@ function infoRow(div, label, val) {
   d.textContent = `${label}：${val}`;
   div.appendChild(d);
 }
-function setField(k, v) { formData[k] = v; afterEdit(); }
+function setField(k, v) { formData[k] = v; syncBattleFormField(k); afterEdit(); }
 function setOptText(k, v) {  // 可选字符串字段：清空即删键（不给服务端送空串）
   if (v === '') delete formData[k]; else formData[k] = v;
+  syncBattleFormField(k);
   afterEdit();
 }
 // 所属式神组合框：下拉（「（手动填写）」+ 当前项目式神名列表）+ 手动文本框。
@@ -1631,8 +1633,10 @@ function levelRow(div) {
     s.appendChild(op);
   }
   s.onchange = () => {
-    if (s.value === '0') delete formData.level;
-    else formData.level = parseInt(s.value, 10);
+    const level = s.value === '0' ? null : parseInt(s.value, 10);
+    if (level === null) delete formData.level;
+    else formData.level = level;
+    syncBattleFormField('level');
     afterEdit();
   };
   l.appendChild(s); div.appendChild(l);

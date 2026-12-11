@@ -59,6 +59,21 @@ function makeEntityState(card) {
   return state;
 }
 
+function syncBattleFormField(key) {
+  if (key === 'level' && battleCardState) {
+    battleCardState.level = Number.isInteger(formData.level) && ENTITY_LEVELS.includes(formData.level)
+      ? formData.level : null;
+  }
+  if (!battleEntityState) return;
+  if (key === 'level') {
+    battleEntityState.level = makeEntityState(formData).level;
+  } else if (['power', 'health', 'power+', 'health+', 'evolve', 'shikigami'].includes(key)) {
+    const defaults = makeEntityState(formData);
+    battleEntityState.power = defaults.power;
+    battleEntityState.health = defaults.health;
+  }
+}
+
 function resetBattleState() {
   const owner = battleOwnerKey();
   battleOwner = owner;

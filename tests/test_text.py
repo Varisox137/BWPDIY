@@ -145,6 +145,43 @@ def test_smart_vertical_offsets_choose_fewest_lines(assets_dir, monkeypatch):
     assert len(fitted[1]) == 2
 
 
+def test_smart_vertical_padding_precedes_line_imbalance(assets_dir):
+    """同字号同行数时，上下留白均衡先于行宽不均衡度。"""
+    from bwpdiy.render.text import _candidate_score, parse_items
+    lib = AssetLibrary(assets_dir)
+    font = lib.font("desc", 24)
+    region = rect_region(0, 50, 200, 150, font_range=[24, 24])
+
+    def lines(texts, centers):
+        return [(parse_items(text), 100, cy) for text, cy in zip(texts, centers)]
+
+    balanced = lines(["甲", "甲乙丙丁"], [80, 120])
+    imbalanced = lines(["甲乙", "甲乙"], [70, 110])
+    common = (font, region, lib, None, 1, False)
+    assert _candidate_score(balanced, *common, 0) < _candidate_score(
+        imbalanced, *common, 1)
+
+
+def test_smart_narrowing_does_not_worsen_vertical_padding(assets_dir, monkeypatch):
+    """更窄文本区若破坏上下留白均衡，不应仅凭断行罚项相同而胜出。"""
+    from bwpdiy.render.text import _fit, parse_items
+    lib = AssetLibrary(assets_dir)
+    region = rect_region(0, 0, 200, 300, font_range=[24, 24])
+
+    def fake_layout(candidate, font, target_region, wrap, row_runs, **kwargs):
+        return [(candidate[:1], 100, target_region["width"]),
+                (candidate[1:2], 100, target_region["width"])]
+
+    monkeypatch.setattr("bwpdiy.render.text._layout_at_size", fake_layout)
+    monkeypatch.setattr(
+        "bwpdiy.render.text._vertical_padding_delta",
+        lambda lines, font, region, *args: 0 if lines[0][2] >= 200 else 10,
+    )
+    fitted = _fit(parse_items("甲乙"), region, lib, None, text_layout="smart")
+    assert fitted is not None
+    assert fitted[1][0][2] == 200
+
+
 def test_smart_wrap_keeps_highlight_on_one_line_without_extra_line(assets_dir):
     lib = AssetLibrary(assets_dir)
     font36 = lib.font("desc", 36)

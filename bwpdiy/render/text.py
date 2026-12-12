@@ -598,9 +598,51 @@ def _layout_at_size(items: list[tuple[str, str, bool]], font: ImageFont.FreeType
     return None
 
 
+def _line_vertical_bounds(line, cy, font, lib, icon_scale,
+                          icon_variant, inline_faction_style):
+    bounds, run = [], ""
+
+    def flush():
+        nonlocal run
+        if run:
+            box = font.getbbox(run, anchor="lm")
+            if box:
+                bounds.append((cy + box[1], cy + box[3]))
+            run = ""
+
+    for kind, value, _ in line:
+        if kind == "icon":
+            flush()
+            _, height = _icon_size(value, font.size, lib, icon_variant, icon_scale,
+                                   inline_faction_style)
+            bounds.append((cy - height / 2, cy + height / 2))
+        else:
+            run += value
+    flush()
+    if not bounds:
+        return None
+    return min(top for top, _ in bounds), max(bottom for _, bottom in bounds)
+
+
+def _vertical_padding_delta(lines, font, region, lib,
+                            icon_variant, inline_faction_style):
+    """首末行实际墨迹到文本区内上下边界的距离差。"""
+    icon_scale = region.get("icon_scale", 1.0)
+    first = _line_vertical_bounds(lines[0][0], lines[0][2], font, lib, icon_scale,
+                                  icon_variant, inline_faction_style)
+    last = _line_vertical_bounds(lines[-1][0], lines[-1][2], font, lib, icon_scale,
+                                 icon_variant, inline_faction_style)
+    if first is None or last is None:
+        return 0.0
+    cy, half_h = region["center"][1], region["height"] / 2
+    top_padding = first[0] - (cy - half_h)
+    bottom_padding = (cy + half_h) - last[1]
+    return abs(top_padding - bottom_padding)
+
+
 def _candidate_score(lines, font, region, lib, icon_variant, inline_faction_style,
                      keyword_first, candidate_index):
-    """同字号/锚点下：少行、语义断行完整、断行美观优先，再比较行宽均衡。"""
+    """同字号/锚点下：少行、语义与断行美观、上下留白优先，再比较行宽均衡。"""
     scored = lines[1:] if keyword_first and len(lines) > 1 else lines
     all_items = [item for line, _, _ in scored for item in line]
     icon_scale = region.get("icon_scale", 1.0)
@@ -613,7 +655,9 @@ def _candidate_score(lines, font, region, lib, icon_variant, inline_faction_styl
     semantic_breaks = sum(
         any(_plain(line).startswith(label) for label in _CONDITION_LABELS)
         for line, _, _ in scored[1:])
-    return len(lines), -semantic_breaks, *penalties, imbalance, candidate_index
+    vertical_delta = _vertical_padding_delta(
+        lines, font, region, lib, icon_variant, inline_faction_style)
+    return len(lines), -semantic_breaks, *penalties, vertical_delta, imbalance, candidate_index
 
 
 def _minimum_line_count(size: int) -> int:
@@ -672,14 +716,20 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
         return (font, best[1]) if best is not None else None
 
     def balanced(fitted, minimum_lines):
-        """字号不变，先接受更少行数；行数相同时缩窄临时文本区均衡行长。"""
+        """字号不变，先接受更少行数，再比较上下留白并缩窄临时文本区。"""
+        def quality(candidate):
+            candidate_font, candidate_lines = candidate
+            return _candidate_score(
+                candidate_lines, candidate_font, region, lib, icon_variant,
+                inline_faction_style, keyword_first, 0)[1:-2]
+
         font, lines = fitted
         if text_layout != "smart" or len(lines) < 2:
             return fitted
         while True:
             low, high = 1, int(region["width"])
             best = fitted
-            base_penalties = _break_penalties([line for line, _, _ in lines])
+            base_quality = quality(fitted)
             fewer = None
             while low < high:
                 width = (low + high) // 2
@@ -688,8 +738,9 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
                     fewer = trial
                     break
                 if (trial is not None and len(trial[1]) == len(lines)
-                        and _break_penalties([line for line, _, _ in trial[1]]) <= base_penalties):
+                        and quality(trial) <= base_quality):
                     best = trial
+                    base_quality = quality(best)
                     high = width
                 else:
                     low = width + 1
@@ -698,7 +749,7 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
                 if final is not None and minimum_lines <= len(final[1]) < len(lines):
                     fewer = final
                 elif (final is not None and len(final[1]) == len(lines)
-                        and _break_penalties([line for line, _, _ in final[1]]) <= base_penalties):
+                        and quality(final) <= base_quality):
                     best = final
             if fewer is None:
                 return best

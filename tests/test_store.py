@@ -1292,11 +1292,16 @@ def test_entity_shikigami_schema_and_derived_group_stats(lib):
     save_card(lib, "测试", "主式神", SHIKIGAMI)
     save_card(lib, "测试", "衍生式神", {
         **SHIKIGAMI, "name": "衍生式神", "shikigami": "山风",
-        "power": 2, "health": 6,
+        "id": "10050999", "power": 2, "health": 6, "version_date": "20260101",
+    })
+    save_card(lib, "测试", "衍生式神@20260102", {
+        **SHIKIGAMI, "name": "衍生式神", "shikigami": "山风",
+        "id": "10050999", "power": 4, "health": 8, "version_date": "20260102",
     })
     derived = next(g for g in list_cards(lib, "测试")["cards"]
                    if g["name"] == "衍生式神")
-    assert (derived["power"], derived["health"]) == (2, 6)
+    assert derived["stem"] == "衍生式神@20260102"
+    assert (derived["power"], derived["health"]) == (4, 8)
 
 
 def test_save_propagates_shared_layout_and_artwork(lib):

@@ -231,8 +231,8 @@ def test_derived_shikigami_is_card_not_main_shikigami(client, project):
     assert r.status_code == 200
     assert client.get(f"/api/projects/{project}/cards").json() == {
         "shikigami": [_SHIKI_ENTRY],
-        "cards": [entry("召唤物", "召唤物", shiki="测试式神", rarity=None, ctype="式神",
-                        card_id="10510199")],
+        "cards": [{**entry("召唤物", "召唤物", shiki="测试式神", rarity=None, ctype="式神",
+                           card_id="10510199"), "power": 1, "health": 2}],
     }
     assert client.get(f"/api/projects/{project}/cards/召唤物").json() == with_today(
         {**card, "id": "10510199"})

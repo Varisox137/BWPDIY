@@ -236,8 +236,8 @@ function entityShikigamiNames(card) {
 function entityShikigamiRow(div) {
   if (!extOptions.marker || formData.evolve !== true) return;
   const names = entityShikigamiNames(formData);
-  if (names.length < 2) return;
   const current = formData.entity_shikigami || '';
+  if (names.length < 2 && !current) return;
   const invalid = current && !names.includes(current);
   const label = document.createElement('label');
   label.textContent = '小卡基础式神 ';

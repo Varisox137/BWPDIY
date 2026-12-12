@@ -2647,9 +2647,15 @@ assert(invalid.children[0].children.at(-1).textContent.includes('基础式神引
 setShikigamiField('shikigami', '另一式神');
 assert(!('entity_shikigami' in formData));
 assert.strictEqual(rebuilds, 1);
+formData = {{type: '法术', evolve: true, shikigami: '主式神', entity_shikigami: '不存在'}};
+cards.cards = [];
+const orphan = element('div');
+entityShikigamiRow(orphan);
+assert(orphan.children[0].children.at(-1).textContent.includes('基础式神引用无效'));
+orphan.children[0].children[0].onchange();
+assert(!('entity_shikigami' in formData));
 const plain = element('div');
 formData = {{type: '法术', evolve: true, shikigami: '主式神'}};
-cards.cards = [];
 entityShikigamiRow(plain);
 assert.strictEqual(plain.children.length, 0);
 console.log('OK');

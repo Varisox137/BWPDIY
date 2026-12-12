@@ -356,20 +356,155 @@ def _conditional_breakpoints(items):
     return points
 
 
-def _smart_candidates(items):
-    """返回 (候选 items, 条件断行数, 是否关键字首行, 原始候选序号)。"""
-    items, keyword_first = _separate_leading_keywords(items)
-    points = _conditional_breakpoints(items)
-    candidates = []
-    for mask in range(1 << len(points)):
-        selected = {point for bit, point in enumerate(points) if mask & (1 << bit)}
-        candidate = []
-        for i, item in enumerate(items):
-            if i in selected:
-                candidate.append(("break", "auto", False))
-            candidate.append(item)
-        candidates.append((candidate, mask.bit_count(), keyword_first, mask))
-    return candidates
+def _starts_with_closing_punctuation(item):
+    return item[0] == "char" and item[1] in _NO_LINE_START
+
+
+def _wrap_path_score(lines, semantic_breaks, font, icon_w, aesthetic):
+    widths = [_line_width(line, font, icon_w) for line in lines]
+    mean = sum(widths) / len(widths) if widths else 0.0
+    imbalance = sum((width - mean) ** 2 for width in widths)
+    penalties = _break_penalties(lines) if aesthetic else (0, 0, 0, 0)
+    return -semantic_breaks, *penalties, imbalance
+
+
+def _wrap_paragraph_greedy(paragraph, start_y, span_at, lh, y_bottom, font, icon_w,
+                           aesthetic):
+    """保留旧贪心路径，供动态规划同质量结果优先沿用。"""
+    def wrap(improve):
+        lines, current, y = [], [], start_y
+        for item in paragraph:
+            trial = current + [item]
+            span = span_at(y)
+            width = (span[1] - span[0]) if span else 0.0
+            if current and _line_width(trial, font, icon_w) > width:
+                if span is None:
+                    return None
+                carried = _carry_for_aesthetic(current, item) if improve else None
+                if carried is None:
+                    carried = _carry_for_punctuation(current, item)
+                remaining, current = carried if carried is not None else (current, [item])
+                lines.append(remaining)
+                y += lh
+                if y + lh / 2 > y_bottom:
+                    return None
+                if carried is not None:
+                    new_span = span_at(y)
+                    if (new_span is None or _line_width(current, font, icon_w)
+                            > new_span[1] - new_span[0]):
+                        return None
+            else:
+                current = trial
+        if current or not lines:
+            if y + lh / 2 > y_bottom or span_at(y) is None:
+                return None
+            lines.append(current)
+        return lines
+
+    lines = wrap(False)
+    if lines is not None and aesthetic and any(_break_penalties(lines)):
+        improved = wrap(True)
+        if (improved is not None and len(improved) <= len(lines)
+                and _break_penalties(improved) < _break_penalties(lines)):
+            lines = improved
+    return lines
+
+
+def _wrap_paragraph_dp(paragraph, start_y, span_at, lh, y_bottom, font, icon_w,
+                       semantic_points=frozenset(), aesthetic=False):
+    """逐行容量可变化时搜索最少行数；状态为 (下一 item, 已用行数)。"""
+    legacy = _wrap_paragraph_greedy(
+        paragraph, start_y, span_at, lh, y_bottom, font, icon_w, aesthetic)
+    if legacy is not None:
+        for index, line in enumerate(legacy):
+            span = span_at(start_y + index * lh)
+            if span is None or _line_width(line, font, icon_w) > span[1] - span[0]:
+                legacy = None
+                break
+    if not paragraph:
+        return legacy
+    line_slots = max(1, int((y_bottom - start_y + lh / 2) / lh + 1e-6))
+    if not semantic_points:
+        spans = {span_at(start_y + index * lh) for index in range(line_slots)}
+        if len(spans) == 1:
+            return legacy
+    widths = {}
+
+    def line_width(start, end):
+        key = (start, end)
+        if key not in widths:
+            widths[key] = _line_width(paragraph[start:end], font, icon_w)
+        return widths[key]
+
+    def state_score(state):
+        path, semantic, symbol, split, icons, total, squares = state
+        return (-semantic, symbol, split, icons,
+                squares - total * total / len(path))
+
+    states = {(0, 0): ((), 0, 0, 0, 0, 0.0, 0.0)}
+    max_lines = len(legacy) if legacy is not None else line_slots
+    for line_count in range(max_lines):
+        for start in range(len(paragraph)):
+            current = states.get((start, line_count))
+            if current is None:
+                continue
+            path, semantic_breaks, symbol, split, icons, total, squares = current
+            y = start_y + line_count * lh
+            if y + lh / 2 > y_bottom:
+                continue
+            span = span_at(y)
+            if span is None:
+                continue
+            for end in range(start + 1, len(paragraph) + 1):
+                width = line_width(start, end)
+                if width > span[1] - span[0]:
+                    break
+                if end < len(paragraph) and _starts_with_closing_punctuation(paragraph[end]):
+                    continue
+                semantic = (end in semantic_points and (
+                    line_count > 0 or width
+                    >= _AUTO_BREAK_MIN_FILL * (span[1] - span[0])))
+                symbol_add = split_add = icon_add = 0
+                if path and aesthetic:
+                    previous = paragraph[path[-1][1] - 1]
+                    following = paragraph[start]
+                    symbol_add = previous[0] == "char" and previous[1] in _NO_LINE_END
+                    split_add = previous[2] and following[2]
+                    icon_add = following[0] == "icon"
+                next_state = (
+                    path + ((start, end),), semantic_breaks + semantic,
+                    symbol + symbol_add, split + split_add, icons + icon_add,
+                    total + width, squares + width * width,
+                )
+                key = (end, line_count + 1)
+                previous = states.get(key)
+                if previous is None or state_score(next_state) < state_score(previous):
+                    states[key] = next_state
+    complete = [(line_count, state) for (end, line_count), state in states.items()
+                if end == len(paragraph) and line_count]
+    if not complete:
+        return legacy
+    _, best_state = min(complete, key=lambda item: (item[0], state_score(item[1])))
+    path, semantic_breaks = best_state[:2]
+    lines = [paragraph[start:end] for start, end in path]
+    if legacy is not None and len(legacy) == len(lines):
+        legacy_path, offset = [], 0
+        for line in legacy:
+            legacy_path.append((offset, offset + len(line)))
+            offset += len(line)
+        legacy_semantic = sum(
+            end in semantic_points and (
+                index > 0 or line_width(start, end)
+                >= _AUTO_BREAK_MIN_FILL * (span_at(start_y + index * lh)[1]
+                                           - span_at(start_y + index * lh)[0]))
+            for index, (start, end) in enumerate(legacy_path[:-1]))
+        legacy_score = _wrap_path_score(
+            legacy, legacy_semantic, font, icon_w, aesthetic)
+        dp_score = _wrap_path_score(lines, semantic_breaks, font, icon_w, aesthetic)
+        if ((legacy_score[0], 0, *legacy_score[1:])
+                < (dp_score[0], 1, *dp_score[1:])):
+            lines = legacy
+    return lines
 
 
 def _line_height(font: ImageFont.FreeTypeFont, gap: float | None = None) -> float:
@@ -424,52 +559,21 @@ def _layout_at_size(items: list[tuple[str, str, bool]], font: ImageFont.FreeType
             return None
         return [(items, centered_cx(items, acy), acy)]
 
-    paragraphs, separators = _split_paragraphs(items)
+    paragraphs, _ = _split_paragraphs(items)
 
-    def wrap_from(y: float, improve: bool = False):
-        """从行中心 y 起贪心换行，返回行 item 列表；排不下（出底界/被封死）返回 None。"""
+    def wrap_from(y: float):
+        """逐强制分段搜索最少行数；排不下（出底界/被封死）返回 None。"""
         lines: list[list] = []
-        current: list = []
-        for pi, paragraph in enumerate(paragraphs):
-            paragraph_line_start = len(lines)
-            for item in paragraph:
-                trial = current + [item]
-                span = span_at(y)
-                width = (span[1] - span[0]) if span else 0.0
-                if current and _line_width(trial, font, icon_w) > width:
-                    if span is None:  # 障碍封死本行：排版失败，交由字号递减/强排兜底
-                        return None
-                    carried = _carry_for_aesthetic(current, item) if improve else None
-                    if carried is None:
-                        carried = _carry_for_punctuation(current, item)
-                    remaining, current = carried if carried is not None else (current, [item])
-                    lines.append(remaining)
-                    y += lh
-                    if y + lh / 2 > y_bottom:
-                        return None
-                    if carried is not None:
-                        new_span = span_at(y)
-                        if (new_span is None or _line_width(current, font, icon_w)
-                                > new_span[1] - new_span[0]):
-                            return None
-                else:
-                    current = trial
-            if pi < len(paragraphs) - 1 and separators[pi] == "auto":
-                span = span_at(y)
-                if (span is None or not current
-                        or (len(lines) == paragraph_line_start
-                            and _line_width(current, font, icon_w)
-                            < _AUTO_BREAK_MIN_FILL * (span[1] - span[0]))):
-                    return None
-            if pi < len(paragraphs) - 1 or current:
-                if span_at(y) is None:
-                    return None
-                lines.append(current)
-                current = []
-                if pi < len(paragraphs) - 1:
-                    y += lh
-                    if y + lh / 2 > y_bottom:
-                        return None
+        for paragraph in paragraphs:
+            semantic_points = (frozenset(_conditional_breakpoints(paragraph))
+                               if aesthetic else frozenset())
+            segment = _wrap_paragraph_dp(
+                paragraph, y, span_at, lh, y_bottom, font, icon_w,
+                semantic_points=semantic_points, aesthetic=aesthetic)
+            if segment is None:
+                return None
+            lines.extend(segment)
+            y += len(segment) * lh
         return lines
 
     # 先自上而下排版定行数，再按行数竖直居中重排；居中改变了各行 y 带的
@@ -478,30 +582,24 @@ def _layout_at_size(items: list[tuple[str, str, bool]], font: ImageFont.FreeType
     if not line_texts:
         return None
     seen = set()
-    while len(line_texts) not in seen:
-        seen.add(len(line_texts))
-        n = len(line_texts)
+    n = len(line_texts)
+    while n not in seen:
+        seen.add(n)
         y0 = acy - n * lh / 2 + lh / 2
         # 文本块须整体落在区域内（锚点偏移可能把块推出界；换行推进只检查中间行）
         if y0 - lh / 2 < y_top - 1e-6 or acy + n * lh / 2 > y_bottom + 1e-6:
             return None
         recentered = wrap_from(y0)
-        if recentered is None:
-            return None
-        if aesthetic and any(_break_penalties(recentered)):
-            improved = wrap_from(y0, improve=True)
-            if (improved is not None and len(improved) <= len(recentered)
-                    and _break_penalties(improved) < _break_penalties(recentered)):
-                recentered = improved
-        if len(recentered) == n:
+        if recentered is not None and len(recentered) == n:
             return [(t, centered_cx(t, y0 + i * lh),
                      y0 + i * lh) for i, t in enumerate(recentered)]
-        line_texts = recentered
+        # 顶部起排的最少行数居中后可能被封死；继续尝试多一行的居中布局。
+        n = n + 1 if recentered is None else len(recentered)
     return None
 
 
 def _candidate_score(lines, font, region, lib, icon_variant, inline_faction_style,
-                     semantic_breaks, keyword_first, candidate_index):
+                     keyword_first, candidate_index):
     """同字号/锚点下：少行、语义断行完整、断行美观优先，再比较行宽均衡。"""
     scored = lines[1:] if keyword_first and len(lines) > 1 else lines
     all_items = [item for line, _, _ in scored for item in line]
@@ -512,6 +610,9 @@ def _candidate_score(lines, font, region, lib, icon_variant, inline_faction_styl
     mean = sum(widths) / len(widths) if widths else 0.0
     imbalance = sum((width - mean) ** 2 for width in widths)
     penalties = _break_penalties([line for line, _, _ in lines])
+    semantic_breaks = sum(
+        any(_plain(line).startswith(label) for label in _CONDITION_LABELS)
+        for line, _, _ in scored[1:])
     return len(lines), -semantic_breaks, *penalties, imbalance, candidate_index
 
 
@@ -530,8 +631,11 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
          row_runs: dict | None, icon_variant: str | None = None,
          inline_faction_style: int = 1, text_layout: str = "smart"):
     """字号尽可能大优先；同字号先比较行数，再比较语义与断行美观，小字号另设最低行数。"""
-    candidates = (_smart_candidates(items) if text_layout == "smart"
-                  else [(items, 0, False, 0)])
+    if text_layout == "smart":
+        items, keyword_first = _separate_leading_keywords(items)
+    else:
+        keyword_first = False
+    candidates = [(items, keyword_first, 0)]
     max_size, min_size = region["font_range"]
     acx = region["center"][0] + region.get("center_offset", [0, 0])[0]
 
@@ -540,25 +644,31 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
         max_dy = (int(_line_height(font, target_region.get("_line_gap")) / 2)
                   if row_runs else 0)
         best = None
+        fewest_lines = None
         for dy in range(0, max_dy + 1):
             choices = []
-            for candidate, semantic_breaks, keyword_first, index in candidates:
+            for candidate, keyword_first, index in candidates:
                 lines = _layout_at_size(candidate, font, target_region, target_region["wrap"], row_runs,
                                         dy=dy, lib=lib, icon_variant=icon_variant,
                                         inline_faction_style=inline_faction_style,
                                         aesthetic=text_layout == "smart")
+                if lines is not None:
+                    fewest_lines = len(lines) if fewest_lines is None else min(
+                        fewest_lines, len(lines))
                 if (lines is not None and len(lines) >= minimum_lines
                         and all(abs(cx - acx) < 1e-6 for _, cx, _ in lines)):
                     score = _candidate_score(
                         lines, font, target_region, lib, icon_variant, inline_faction_style,
-                        semantic_breaks, keyword_first, index)
+                        keyword_first, index)
                     choices.append((score, lines))
             if choices:
                 choice = min(choices, key=lambda choice: choice[0])
                 if best is None or choice[0] < best[0]:
                     best = choice
-                if len(choice[1]) == minimum_lines:
+                if len(choice[1]) == 1:
                     break
+        if best is not None and fewest_lines < len(best[1]):
+            return None
         return (font, best[1]) if best is not None else None
 
     def balanced(fitted, minimum_lines):

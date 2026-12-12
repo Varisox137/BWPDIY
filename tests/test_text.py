@@ -707,6 +707,73 @@ def test_smart_balancing_does_not_force_conditional_break(assets_dir):
     assert [line[0] for line in smart[1]] == ["甲。条件：", "造成伤害"]
 
 
+def test_smart_dp_replans_when_row_widths_change(assets_dir, monkeypatch):
+    """逐行容量变化时，首行贪心装满会封死后续行，必须允许重排。"""
+    from bwpdiy.render import text as text_module
+    from bwpdiy.render.text import parse_items
+    wrap_paragraph = getattr(text_module, "_wrap_paragraph_dp", None)
+    assert wrap_paragraph is not None
+    lib = AssetLibrary(assets_dir)
+    font = lib.font("desc", 24)
+    items = parse_items("甲乙丙丁")
+    widths = {"甲": 6, "乙": 4, "丙": 6, "丁": 6}
+    monkeypatch.setattr(
+        "bwpdiy.render.text._line_width",
+        lambda line, font, icon_w: sum(widths[value] for _, value, _ in line),
+    )
+    start_y, lh, capacities = 5, 10, (10, 4, 12)
+    span_at = lambda y: (0, capacities[round((y - start_y) / lh)])
+    lines = wrap_paragraph(items, start_y, span_at, lh, 35, font, {})
+    assert lines is not None
+    assert [[value for _, value, _ in line] for line in lines] == [
+        ["甲"], ["乙"], ["丙", "丁"],
+    ]
+
+
+def test_smart_dp_finds_larger_font_with_original_manual_paragraphs(assets_dir, monkeypatch):
+    """分段重排应利用大字号六行解，不再退回小字号五行。"""
+    import json
+    from pathlib import Path
+    from bwpdiy.render import pipeline
+    from bwpdiy.render.layout import get_type_layout
+
+    text = (
+        "[[不屈]]。\n"
+        "[[增强]]：若你投出累计50点骰子点数，获得+4#ll和+4#sm。\n"
+        "[[增强]]：若投出累计100点骰子点数，获得+4#ll、+4#sm和[[贯通]]。"
+    )
+    card = {
+        "type": "形态", "name": "示例", "description": text,
+        "shikigami": "示例", "level": 3, "rarity": "SSR",
+        "power": 8, "health": 8,
+    }
+    lib = AssetLibrary(assets_dir)
+    layouts = json.loads(Path(
+        "bwpdiy/render/default_layout.json").read_text(encoding="utf-8"))
+    layout = get_type_layout(layouts, "形态")
+    frame_info = {}
+    pipeline._normalize_frame(lib.frame("form", "norm"), frame_info)
+    layout = pipeline._to_canvas_coords(layout, *frame_info["anchor"])
+    captured = {}
+
+    def capture(canvas, lib, text, region, **kwargs):
+        captured.update(region=region, kwargs=kwargs)
+        return canvas
+
+    monkeypatch.setattr(pipeline, "draw_region", capture)
+    pipeline._draw_static(
+        Image.new("RGBA", (512, 512), (0, 0, 0, 0)), layout, card, lib, "norm")
+    kwargs = captured["kwargs"]
+    fitted = fit_in_region(
+        text, captured["region"], lib,
+        obstacle_mask=kwargs["obstacle_mask"],
+        icon_variant=kwargs["icon_variant"], text_layout="smart",
+    )
+    assert fitted is not None
+    assert fitted[0].size == 16
+    assert len(fitted[1]) == 6
+
+
 def test_smart_small_fonts_require_minimum_line_counts():
     """小字号只在文本确实需要足够行数时使用，避免为少行而缩得过小。"""
     from bwpdiy.render.text import _minimum_line_count

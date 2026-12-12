@@ -480,14 +480,14 @@ def test_fit_lifts_anchor_to_recenter_last_line(assets_dir):
 
 
 def test_fit_recenters_any_line_not_just_last(assets_dir):
-    """接受条件=每一行都水平居中（v1.2.2 起，原仅末行）：障碍只挤偏中间行时
-    同样触发上移/降字号，最终所有行回中。"""
+    """障碍挤偏任意行都不可接受；同字号更多行的全居中解优先于降字号。"""
     lib = AssetLibrary(assets_dir)
     region = rect_region(100, 280, 400, 440)  # 中心 (250,360)
     mask = ink_mask([(340, 342, 400, 378)])   # 右侧中间墨迹块：只覆盖中间行的 y 带
     text = "第一行文本内容\n第二行居中验证内容\n第三行文本内容"
     font, lines = fit_in_region(text, region, lib, obstacle_mask=mask)
-    assert lines is not None and len(lines) == 3
+    assert font.size == 32
+    assert lines is not None and len(lines) == 4
     assert all(abs(cx - 250) < 1e-6 for _, cx, _ in lines)
 
 
@@ -809,6 +809,69 @@ def test_smart_dp_finds_larger_font_with_original_manual_paragraphs(assets_dir, 
     assert fitted is not None
     assert fitted[0].size == 16
     assert len(fitted[1]) == 6
+
+
+def test_smart_centered_candidate_is_not_vetoed_by_off_center_fewer_line(assets_dir, monkeypatch):
+    """偏心的一行不是可用结果，不应否决其他竖直位置的两行居中解。"""
+    from bwpdiy.render.text import _fit, parse_items
+    lib = AssetLibrary(assets_dir)
+    region = rect_region(0, 0, 200, 200, font_range=[24, 24])
+
+    def fake_layout(candidate, font, target_region, wrap, row_runs, dy=0, **kwargs):
+        if dy == 0:
+            return [(candidate, 0, 100)]
+        return [(candidate[:1], 100, 90), (candidate[1:], 100, 110)]
+
+    monkeypatch.setattr("bwpdiy.render.text._layout_at_size", fake_layout)
+    fitted = _fit(parse_items("甲乙"), region, lib, {0: ((0, 0),)}, text_layout="smart")
+    assert fitted is not None and len(fitted[1]) == 2
+
+
+def test_smart_single_line_searches_vertical_padding_candidates(assets_dir, monkeypatch):
+    """单行也不能在首个竖直位置提前退出，须采用留白更均衡的位置。"""
+    from bwpdiy.render.text import _fit, parse_items
+    lib = AssetLibrary(assets_dir)
+    region = rect_region(0, 0, 200, 200, font_range=[24, 24])
+
+    def fake_layout(candidate, font, target_region, wrap, row_runs, dy=0, **kwargs):
+        return [(candidate, 100, 100 - dy)]
+
+    monkeypatch.setattr("bwpdiy.render.text._layout_at_size", fake_layout)
+    monkeypatch.setattr(
+        "bwpdiy.render.text._vertical_padding_delta",
+        lambda lines, *args: abs(lines[0][2] - 99),
+    )
+    fitted = _fit(parse_items("甲"), region, lib, {0: ((0, 0),)}, text_layout="smart")
+    assert fitted is not None and fitted[1][0][2] == 99
+
+
+def test_smart_dp_strictly_better_break_penalties_beat_legacy(assets_dir, monkeypatch):
+    """同行数时 DP 消除图标行首罚项后必须胜出，不能盲选旧贪心路径。"""
+    from bwpdiy.render.text import _break_penalties, _wrap_paragraph_dp, parse_items
+    lib = AssetLibrary(assets_dir)
+    font = lib.font("desc", 24)
+    items = parse_items("甲甲甲#ll")
+    monkeypatch.setattr(
+        "bwpdiy.render.text._line_width",
+        lambda line, font, icon_w: len(line),
+    )
+    start_y, lh, capacities = 5, 10, (2, 1, 2)
+    span_at = lambda y: (0, capacities[round((y - start_y) / lh)])
+    lines = _wrap_paragraph_dp(
+        items, start_y, span_at, lh, 35, font, {}, aesthetic=True)
+    assert lines is not None
+    assert _break_penalties(lines) == (0, 0, 0, 0)
+    assert lines[-1][0][0] == "char"
+
+
+def test_smart_empty_and_trailing_newline_keep_legacy_behavior(assets_dir):
+    """空文本无排版结果，末尾显式换行不额外产生空行。"""
+    lib = AssetLibrary(assets_dir)
+    region = rect_region(0, 0, 200, 200)
+    assert fit_in_region("", region, lib, text_layout="smart") is None
+    trailing = fit_in_region("甲\n", region, lib, text_layout="smart")
+    assert trailing is not None
+    assert [line for line, _, _ in trailing[1]] == ["甲"]
 
 
 def test_smart_small_fonts_require_minimum_line_counts():

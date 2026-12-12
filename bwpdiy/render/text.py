@@ -286,7 +286,8 @@ def _break_penalties(lines):
         for line in lines[:-1]
     )
     split_highlights = sum(
-        bool(left[-1][2] and right[0][2])
+        bool(left[-1][2] and right[0][2]
+             and not (right[0][0] == "char" and right[0][1] in _NO_LINE_END))
         for left, right in zip(lines, lines[1:]) if left and right
     )
     icon_starts = sum(bool(line and line[0][0] == "icon") for line in lines[1:])
@@ -421,7 +422,7 @@ def _wrap_paragraph_dp(paragraph, start_y, span_at, lh, y_bottom, font, icon_w,
             if span is None or _line_width(line, font, icon_w) > span[1] - span[0]:
                 legacy = None
                 break
-    if not paragraph:
+    if not paragraph or (legacy is not None and len(legacy) == 1):
         return legacy
     line_slots = max(1, int((y_bottom - start_y + lh / 2) / lh + 1e-6))
     if not semantic_points:
@@ -469,7 +470,8 @@ def _wrap_paragraph_dp(paragraph, start_y, span_at, lh, y_bottom, font, icon_w,
                     previous = paragraph[path[-1][1] - 1]
                     following = paragraph[start]
                     symbol_add = previous[0] == "char" and previous[1] in _NO_LINE_END
-                    split_add = previous[2] and following[2]
+                    split_add = (previous[2] and following[2]
+                                 and not (following[0] == "char" and following[1] in _NO_LINE_END))
                     icon_add = following[0] == "icon"
                 next_state = (
                     path + ((start, end),), semantic_breaks + semantic,
@@ -501,8 +503,7 @@ def _wrap_paragraph_dp(paragraph, start_y, span_at, lh, y_bottom, font, icon_w,
         legacy_score = _wrap_path_score(
             legacy, legacy_semantic, font, icon_w, aesthetic)
         dp_score = _wrap_path_score(lines, semantic_breaks, font, icon_w, aesthetic)
-        if ((legacy_score[0], 0, *legacy_score[1:])
-                < (dp_score[0], 1, *dp_score[1:])):
+        if legacy_score <= dp_score:
             lines = legacy
     return lines
 
@@ -564,7 +565,9 @@ def _layout_at_size(items: list[tuple[str, str, bool]], font: ImageFont.FreeType
     def wrap_from(y: float):
         """逐强制分段搜索最少行数；排不下（出底界/被封死）返回 None。"""
         lines: list[list] = []
-        for paragraph in paragraphs:
+        for index, paragraph in enumerate(paragraphs):
+            if not paragraph and index == len(paragraphs) - 1:
+                continue
             semantic_points = (frozenset(_conditional_breakpoints(paragraph))
                                if aesthetic else frozenset())
             segment = _wrap_paragraph_dp(
@@ -675,6 +678,8 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
          row_runs: dict | None, icon_variant: str | None = None,
          inline_faction_style: int = 1, text_layout: str = "smart"):
     """字号尽可能大优先；同字号先比较行数，再比较语义与断行美观，小字号另设最低行数。"""
+    if not items:
+        return None
     if text_layout == "smart":
         items, keyword_first = _separate_leading_keywords(items)
     else:
@@ -688,7 +693,6 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
         max_dy = (int(_line_height(font, target_region.get("_line_gap")) / 2)
                   if row_runs else 0)
         best = None
-        fewest_lines = None
         for dy in range(0, max_dy + 1):
             choices = []
             for candidate, keyword_first, index in candidates:
@@ -696,9 +700,6 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
                                         dy=dy, lib=lib, icon_variant=icon_variant,
                                         inline_faction_style=inline_faction_style,
                                         aesthetic=text_layout == "smart")
-                if lines is not None:
-                    fewest_lines = len(lines) if fewest_lines is None else min(
-                        fewest_lines, len(lines))
                 if (lines is not None and len(lines) >= minimum_lines
                         and all(abs(cx - acx) < 1e-6 for _, cx, _ in lines)):
                     score = _candidate_score(
@@ -709,10 +710,6 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
                 choice = min(choices, key=lambda choice: choice[0])
                 if best is None or choice[0] < best[0]:
                     best = choice
-                if len(choice[1]) == 1:
-                    break
-        if best is not None and fewest_lines < len(best[1]):
-            return None
         return (font, best[1]) if best is not None else None
 
     def balanced(fitted, minimum_lines):

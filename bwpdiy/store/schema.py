@@ -194,6 +194,7 @@ def _allowed_fields(ctype: str) -> set[str]:
         if ctype in _EVOLVE_TYPES:
             allowed.add("evolve")
             allowed.add("frame_variant")
+            allowed.add("entity_shikigami")
     return allowed
 
 
@@ -252,7 +253,8 @@ def validate_card(data) -> list[str]:
             errors.append(
                 f"字段 frame_variant：非法框品「{data['frame_variant']}」，"
                 f"须为 {'/'.join(FRAME_VARIANTS)} 之一")
-        for field in ("shikigami", *_ASSIST_FIELDS, "special_type", "description"):
+        for field in ("shikigami", *_ASSIST_FIELDS, "special_type", "description",
+                      "entity_shikigami"):
             if field in data and not isinstance(data[field], str):
                 errors.append(f"字段 {field}：必须是字符串")
     if "level" in data and (not _is_int(data["level"]) or data["level"] not in LEVELS):

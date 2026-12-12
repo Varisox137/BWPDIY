@@ -38,8 +38,12 @@ function battleRenderCard() {
 function makeEntityState(card) {
   const level = Number.isInteger(card.level) && ENTITY_LEVELS.includes(card.level) ? card.level : 1;
   const color = LEVEL_COLOR_VALUES.has(card.level_color) ? card.level_color : 'yellow';
-  const base = card.evolve === true
-    ? cards.shikigami.find(e => e.name === card.shikigami) || {} : card;
+  const main = cards.shikigami.find(e => e.name === card.shikigami) || {};
+  const derived = card.entity_shikigami && card.entity_shikigami !== card.shikigami
+    ? cards.cards.find(e => e.name === card.entity_shikigami
+      && e.shikigami === card.shikigami && e.versions?.[0]?.type === '式神')
+    : null;
+  const base = card.evolve === true ? (derived || main) : card;
   const nonneg = (source, key) => Number.isInteger(source[key]) && source[key] >= 0 ? source[key] : 0;
   let power = nonneg(base, 'power'), health = nonneg(base, 'health');
   if (card.type === '法术' && card.evolve === true) {
@@ -67,7 +71,8 @@ function syncBattleFormField(key) {
   if (!battleEntityState) return;
   if (key === 'level') {
     battleEntityState.level = makeEntityState(formData).level;
-  } else if (['power', 'health', 'power+', 'health+', 'evolve', 'shikigami'].includes(key)) {
+  } else if (['power', 'health', 'power+', 'health+', 'evolve', 'shikigami',
+              'entity_shikigami'].includes(key)) {
     const defaults = makeEntityState(formData);
     battleEntityState.power = defaults.power;
     battleEntityState.health = defaults.health;

@@ -189,7 +189,7 @@ def _group_entries(items: list[tuple[Path, dict | None]], sort_by_id: bool = Fal
         if mechanism_meta and latest_data.get("global") is False:
             entry["global"] = False
             entry["project"] = latest_data.get("project")
-        if include_stats:
+        if include_stats and latest_data.get("type") == "式神":
             entry["power"] = latest_data.get("power")
             entry["health"] = latest_data.get("health")
         out.append(entry)
@@ -425,7 +425,7 @@ def list_cards(library: Path, project: str) -> dict[str, list[dict]]:
     for sub in ("shikigami", "cards"):
         cdir = pdir / sub
         items = [(p, _read_yaml(p)) for p in cdir.glob("*.yaml")] if cdir.is_dir() else []
-        result[sub] = _group_entries(items, sort_by_id=True, include_stats=sub == "shikigami",
+        result[sub] = _group_entries(items, sort_by_id=True, include_stats=True,
                                      version_meta=True)
     return result
 

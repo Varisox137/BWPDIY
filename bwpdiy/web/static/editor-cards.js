@@ -1665,7 +1665,10 @@ function validateCardJS(d) {
     if (t === '协战') base.push('shikigami1', 'shikigami2', 'duo_frame');
     else base.push('shikigami', 'token');
     base.forEach(f => allowed.add(f));
-    if (EVOLVE_TYPES.has(t)) allowed.add('evolve');
+    if (EVOLVE_TYPES.has(t)) {
+      allowed.add('evolve');
+      allowed.add('entity_shikigami');
+    }
     if (FRAME_VARIANT_TYPES.has(t)) allowed.add('frame_variant');
     if (t === '幻境') allowed.add('portrait');
   }
@@ -1726,7 +1729,8 @@ function validateCardJS(d) {
     if ('frame_variant' in d && !FRAME_VARIANT_VALUES.has(d.frame_variant)) {
       errors.push(`字段 frame_variant：非法框品「${d.frame_variant}」，须为 ${[...FRAME_VARIANT_VALUES].join('/')} 之一`);
     }
-    for (const f of ['shikigami', 'shikigami1', 'shikigami2', 'special_type', 'description']) {
+    for (const f of ['shikigami', 'shikigami1', 'shikigami2', 'special_type', 'description',
+                     'entity_shikigami']) {
       if (f in d && typeof d[f] !== 'string') errors.push(`字段 ${f}：必须是字符串`);
     }
   }

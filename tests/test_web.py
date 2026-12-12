@@ -2564,6 +2564,43 @@ console.log('OK');
 
 
 @pytest.mark.skipif(NODE is None, reason="node 不可用")
+def test_entity_shikigami_changes_default_stats_only(tmp_path):
+    """小卡可改用同所属衍生式神身材，缺失引用回退主式神。"""
+    script = _script()
+    functions = "\n".join(_extract_js(script, decl) for decl in (
+        "function makeEntityState(card)", "function syncBattleFormField(key)"))
+    driver = f"""
+const assert = require('node:assert');
+const ENTITY_LEVELS = [0, 1, 2, 3];
+const LEVEL_COLOR_VALUES = new Set(['yellow']);
+const FRAME_VARIANT_VALUES = new Set(['norm']);
+const STAT_VALUE_COLOR_VALUES = new Set(['red', 'green', 'purple']);
+const cards = {{
+  shikigami: [{{name: '主式神', power: 3, health: 4}}],
+  cards: [{{name: '衍生式神', shikigami: '主式神', power: 2, health: 6,
+           versions: [{{type: '式神'}}]}}],
+}};
+const card = {{type: '法术', evolve: true, shikigami: '主式神',
+              'power+': 2, 'health+': 2}};
+let formData = {{...card, entity_shikigami: '衍生式神'}};
+let battleEntityState = null;
+{functions}
+assert.deepStrictEqual(
+  [makeEntityState(card).power, makeEntityState(card).health], [5, 6]);
+assert.deepStrictEqual(
+  [makeEntityState(formData).power, makeEntityState(formData).health], [4, 8]);
+assert.deepStrictEqual(
+  [makeEntityState({{...card, entity_shikigami: '不存在'}}).power,
+   makeEntityState({{...card, entity_shikigami: '不存在'}}).health], [5, 6]);
+battleEntityState = makeEntityState(card);
+syncBattleFormField('entity_shikigami');
+assert.deepStrictEqual([battleEntityState.power, battleEntityState.health], [4, 8]);
+console.log('OK');
+"""
+    _run_node(tmp_path, driver)
+
+
+@pytest.mark.skipif(NODE is None, reason="node 不可用")
 def test_portrait_subpreview_visibility_without_entity(tmp_path):
     """头像预览需扩展功能与头像框同时开启；衍生物和其他卡始终隐藏。"""
     script = _script()

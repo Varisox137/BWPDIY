@@ -1279,6 +1279,26 @@ def test_list_cards_versions_carry_deck_snapshot_metadata(lib):
                            "shikigami": "山风", "shikigami1": None, "shikigami2": None}
 
 
+def test_entity_shikigami_schema_and_derived_group_stats(lib):
+    """小卡覆盖字段须为觉醒卡字符串，衍生式神分组携带最新身材。"""
+    awakened = {**SPELL, "evolve": True, "entity_shikigami": "衍生式神"}
+    assert validate_card(awakened) == []
+    assert any("entity_shikigami" in error for error in validate_card(
+        {**SPELL, "evolve": True, "entity_shikigami": 1}))
+    assert any("entity_shikigami" in error and "白名单" in error
+               for error in validate_card({**SHIKIGAMI, "entity_shikigami": "x"}))
+
+    create_project(lib, "测试")
+    save_card(lib, "测试", "主式神", SHIKIGAMI)
+    save_card(lib, "测试", "衍生式神", {
+        **SHIKIGAMI, "name": "衍生式神", "shikigami": "山风",
+        "power": 2, "health": 6,
+    })
+    derived = next(g for g in list_cards(lib, "测试")["cards"]
+                   if g["name"] == "衍生式神")
+    assert (derived["power"], derived["health"]) == (2, 6)
+
+
 def test_save_propagates_shared_layout_and_artwork(lib):
     """同组共享 layout/artwork：保存任一版本同步到其他版本；键删除同样同步。"""
     create_project(lib, "山风")

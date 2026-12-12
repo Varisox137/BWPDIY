@@ -228,6 +228,44 @@ async function loadCards(selectStem = null, selectFirst = true) {
 function shikigamiNames() {
   return cards.shikigami.map(c => c.name).filter(n => n != null);
 }
+function entityShikigamiNames(card) {
+  const derived = cards.cards.filter(e => e.shikigami === card.shikigami
+    && e.versions?.[0]?.type === '式神').map(e => e.name);
+  return [...new Set([card.shikigami, ...derived].filter(Boolean))];
+}
+function entityShikigamiRow(div) {
+  if (!extOptions.marker || formData.evolve !== true) return;
+  const names = entityShikigamiNames(formData);
+  if (names.length < 2) return;
+  const current = formData.entity_shikigami || '';
+  const invalid = current && !names.includes(current);
+  const label = document.createElement('label');
+  label.textContent = '小卡基础式神 ';
+  const select = document.createElement('select');
+  for (const [value, text] of [['', '跟随所属式神'], ...names.map(name => [name, name])]) {
+    const option = document.createElement('option');
+    option.value = value; option.textContent = text;
+    if (value === (invalid ? '' : current)) option.selected = true;
+    select.appendChild(option);
+  }
+  select.onchange = () => setOptText('entity_shikigami', select.value);
+  label.appendChild(select);
+  if (invalid) {
+    const warning = document.createElement('span');
+    warning.textContent = '（基础式神引用无效，已按所属式神计算）';
+    label.appendChild(warning);
+  }
+  div.appendChild(label);
+}
+function setShikigamiField(field, value) {
+  setOptText(field, value);
+  if (field !== 'shikigami') return;
+  if (formData.entity_shikigami
+      && !entityShikigamiNames(formData).includes(formData.entity_shikigami)) {
+    delete formData.entity_shikigami;
+  }
+  afterEdit(true);
+}
 // 主要式神筛选（v1.6.2）：选中某主要式神后卡牌栏只显示其所属卡（协战任一命中即算），
 // 该选择独立于 curCard（点选其他卡仍保持）；「显示中立牌」进入中立模式（无所属式神的卡），
 // 再点「显示全部卡牌」或选中任一条目退出。列表按 id 升序（无 id 在后按名称，store 已排好）。
@@ -1243,6 +1281,7 @@ function buildForm() {
       });
     } else {
       shikigamiRow(div, '所属式神', 'shikigami');
+      entityShikigamiRow(div);
     }
     if (!inTutorial) textRow(div, '子类型', formData.special_type ?? '', v => setOptText('special_type', v));
   }
@@ -1466,10 +1505,10 @@ function shikigamiRow(div, label, field) {
       i.style.display = ''; i.focus();
     } else {
       i.style.display = 'none';
-      setOptText(field, s.value);
+      setShikigamiField(field, s.value);
     }
   };
-  i.onchange = () => { if (s.value === MANUAL) setOptText(field, i.value.trim()); };
+  i.onchange = () => { if (s.value === MANUAL) setShikigamiField(field, i.value.trim()); };
   l.appendChild(s); l.appendChild(i); div.appendChild(l);
 }
 function afterEdit(rebuild = false) {

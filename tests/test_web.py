@@ -2601,6 +2601,63 @@ console.log('OK');
 
 
 @pytest.mark.skipif(NODE is None, reason="node 不可用")
+def test_entity_shikigami_row_options_and_owner_change(tmp_path):
+    """下拉仅列同所属衍生式神，空值删字段，主式神变更清理失效覆盖。"""
+    script = _script()
+    functions = "\n".join(_extract_js(script, decl) for decl in (
+        "function entityShikigamiNames(card)", "function entityShikigamiRow(div)",
+        "function setOptText(k, v)", "function setShikigamiField(field, value)"))
+    driver = f"""
+const assert = require('node:assert');
+const cards = {{
+  shikigami: [{{name: '主式神'}}, {{name: '另一式神'}}],
+  cards: [
+    {{name: '衍生式神', shikigami: '主式神', versions: [{{type: '式神'}}]}},
+    {{name: '其他衍生', shikigami: '另一式神', versions: [{{type: '式神'}}]}},
+    {{name: '普通法术', shikigami: '主式神', versions: [{{type: '法术'}}]}},
+  ],
+}};
+const extOptions = {{marker: true}};
+let formData = {{type: '法术', evolve: true, shikigami: '主式神',
+                entity_shikigami: '衍生式神'}};
+let synced = '', rebuilds = 0;
+function syncBattleFormField(key) {{ synced = key; }}
+function afterEdit(rebuild) {{ if (rebuild) rebuilds++; }}
+function element(tag) {{ return {{tag, children: [], style: {{}}, textContent: '', value: '',
+  appendChild(child) {{ this.children.push(child); return child; }}, focus() {{}},
+  set innerHTML(value) {{ if (value === '') this.children = []; }} }}; }}
+const document = {{createElement: element}};
+{functions}
+assert.deepStrictEqual(entityShikigamiNames({{shikigami: '主式神'}}),
+                       ['主式神', '衍生式神']);
+const div = element('div');
+entityShikigamiRow(div);
+const select = div.children[0].children[0];
+assert.deepStrictEqual(select.children.map(o => o.value), ['', '主式神', '衍生式神']);
+select.value = ''; select.onchange();
+assert(!('entity_shikigami' in formData));
+select.value = '衍生式神'; select.onchange();
+assert.strictEqual(formData.entity_shikigami, '衍生式神');
+assert.strictEqual(synced, 'entity_shikigami');
+formData.entity_shikigami = '不存在';
+const invalid = element('div');
+entityShikigamiRow(invalid);
+assert.strictEqual(invalid.children[0].children[0].value, '');
+assert(invalid.children[0].children.at(-1).textContent.includes('基础式神引用无效'));
+setShikigamiField('shikigami', '另一式神');
+assert(!('entity_shikigami' in formData));
+assert.strictEqual(rebuilds, 1);
+const plain = element('div');
+formData = {{type: '法术', evolve: true, shikigami: '主式神'}};
+cards.cards = [];
+entityShikigamiRow(plain);
+assert.strictEqual(plain.children.length, 0);
+console.log('OK');
+"""
+    _run_node(tmp_path, driver)
+
+
+@pytest.mark.skipif(NODE is None, reason="node 不可用")
 def test_portrait_subpreview_visibility_without_entity(tmp_path):
     """头像预览需扩展功能与头像框同时开启；衍生物和其他卡始终隐藏。"""
     script = _script()

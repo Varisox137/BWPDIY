@@ -626,6 +626,7 @@ function textRow() {{}}
 function versionRows() {{}}
 function levelRow() {{}}
 function shikigamiRow() {{}}
+function entityShikigamiRow() {{}}
 function checkRowC() {{}}
 function numRowC() {{}}
 function artRow() {{}}
@@ -741,6 +742,7 @@ function textRow() {{}}
 function versionRows() {{}}
 function levelRow() {{}}
 function shikigamiRow() {{}}
+function entityShikigamiRow() {{}}
 function checkRowC() {{}}
 function numRowC() {{}}
 function artRow() {{}}
@@ -4211,6 +4213,7 @@ function versionRows() {{}}
 function levelRow() {{}}
 function factionRow() {{}}
 function shikigamiRow() {{}}
+function entityShikigamiRow() {{}}
 function numRowC() {{}}
 function artRow(div, label, val, set, pval, pset) {{ if (pset) artRows.push({{label, pset}}); }}
 function isMainShikigami() {{ return true; }}
@@ -4365,6 +4368,7 @@ function textRow() {{}}
 function versionRows() {{}}
 function levelRow() {{}}
 function shikigamiRow() {{}}
+function entityShikigamiRow() {{}}
 function numRowC() {{}}
 function artRow() {{}}
 function isMainShikigami() {{ return false; }}

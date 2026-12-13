@@ -82,7 +82,134 @@ const BWPDiyLibrary = (() => {
     };
   }
 
+  function numericFields(data, fields) {
+    for (const key of fields) {
+      if (!(key in data) || data[key] === "" || data[key] === null) {
+        if (data[key] === "" || data[key] === null) delete data[key];
+        continue;
+      }
+      const value = Number(data[key]);
+      if (!Number.isFinite(value)) throw new Error(`数值字段无效：${key}`);
+      data[key] = value;
+    }
+    return data;
+  }
+
+  function makeLibraryBackup(works, layouts) {
+    if (!Array.isArray(works) || !works.length || works.length > MAX_WORKS) throw new Error("作品数量无效");
+    const projects = [], mechanisms = [], images = [], byName = new Map();
+    for (let index = 0; index < works.length; index += 1) {
+      const work = normalizeWork(works[index], false);
+      const project = work.project;
+      if (!byName.has(project)) {
+        const entry = {name: project, id: "", release_date: "", cards: []};
+        byName.set(project, entry);
+        projects.push(entry);
+      }
+      if (work.state.tab === "card") {
+        const data = copy(work.state.card || {});
+        const auto = data.auto_layout;
+        delete data.auto_layout;
+        if (auto === false || data.text_layout === "off") data.text_layout = "off";
+        else delete data.text_layout;
+        numericFields(data, ["level", "power", "health", "power+", "shield+", "health+",
+          "durability", "faction_style", "inline_faction_style", "text_font_size"]);
+        const artwork = numericFields(copy(work.state.artwork || {}), ["offset_x", "offset_y", "scale", "rotate"]);
+        if (work.artwork) {
+          const ext = work.artwork.path.slice(work.artwork.path.lastIndexOf("."));
+          const path = `work-${index + 1}${ext}`;
+          artwork.path = path;
+          images.push({project, path, name: work.artwork.name, bytes: work.artwork.bytes});
+        } else if (Object.keys(artwork).length) artwork.path = `work-${index + 1}.png`;
+        if (Object.keys(artwork).length) data.artwork = {images: [artwork]};
+        const portrait = numericFields(copy(work.state.portrait || {}), ["offset_x", "offset_y", "scale", "rotate"]);
+        if (Object.keys(portrait).length) data.portrait = portrait;
+        byName.get(project).cards.push(data);
+      } else {
+        const data = numericFields(copy(work.state.mechanism || {}), ["chars_per_line", "inline_faction_style"]);
+        if (typeof data.global !== "boolean") data.global = false;
+        if (data.global) {
+          delete data.project;
+          delete data.shikigami;
+        } else data.project = project;
+        mechanisms.push(data);
+      }
+    }
+    return {format: "bwpdiy-library", schema: 3, saved_at: new Date().toISOString(),
+      projects, mechanisms, images, layouts: {schema: 1, layouts: copy(layouts || {})}};
+  }
+
+  function encodeNativeBackup(source) {
+    const result = copy(source);
+    result.images = source.images.map(record => {
+      if (!record || typeof record !== "object" || !(record.bytes instanceof ArrayBuffer)) {
+        throw new Error("原生卡图记录无效");
+      }
+      return {...record, bytes: bytesToBase64(record.bytes)};
+    });
+    return result;
+  }
+
+  function decodeNativeBackup(source) {
+    if (source.format !== "bwpdiy-library" || !Array.isArray(source.projects) ||
+        !Array.isArray(source.mechanisms) || !Array.isArray(source.images)) {
+      throw new Error("不是受支持的 BWPDIY 原生卡库备份");
+    }
+    if (source.layouts !== null && source.layouts !== undefined &&
+        (typeof source.layouts !== "object" || Array.isArray(source.layouts) || source.layouts.schema !== 1)) {
+      throw new Error("卡库布局记录无效");
+    }
+    let workCount = source.mechanisms.length;
+    for (const project of source.projects) {
+      if (!project || typeof project !== "object" || !Array.isArray(project.cards)) throw new Error("项目记录无效");
+      workCount += project.cards.length;
+    }
+    if (!workCount || workCount > MAX_WORKS) throw new Error("备份作品数量超过在线上限");
+    const images = new Map();
+    for (const record of source.images) {
+      if (!record || typeof record !== "object" || !/^[^/\\]+\.(?:png|jpe?g|webp)$/i.test(record.path || "")) {
+        throw new Error("原生卡图路径无效");
+      }
+      const project = projectName(record.project);
+      const ext = record.path.slice(record.path.lastIndexOf("."));
+      const normalized = normalizeArtwork({name: record.name, path: `artwork${ext}`, bytes: record.bytes}, true);
+      images.set(`${project}\0${record.path}`, normalized);
+    }
+    const works = [];
+    for (const entry of source.projects) {
+      const project = projectName(entry.name);
+      for (const native of entry.cards) {
+        if (!native || typeof native !== "object" || Array.isArray(native)) throw new Error("卡牌记录无效");
+        const card = copy(native);
+        const refs = card.artwork && Array.isArray(card.artwork.images) ? card.artwork.images : [];
+        const first = refs.length && refs[0] && typeof refs[0] === "object" ? refs[0] : {};
+        const artwork = copy(first);
+        delete artwork.path;
+        const packed = first.path && images.get(`${project}\0${first.path}`) || null;
+        const portrait = card.portrait && typeof card.portrait === "object" ? copy(card.portrait) : {};
+        const textLayout = card.text_layout;
+        delete card.artwork;
+        delete card.portrait;
+        delete card.text_layout;
+        card.auto_layout = textLayout !== "off";
+        works.push({schema: 1, id: "", project, saved_at: String(source.saved_at || ""),
+          state: {tab: "card", card, artwork, portrait, entity: {}, mechanism: {}, width: ""},
+          artwork: packed, layouts: null});
+      }
+    }
+    for (const mechanism of source.mechanisms) {
+      if (!mechanism || typeof mechanism !== "object" || Array.isArray(mechanism)) throw new Error("机制记录无效");
+      works.push({schema: 1, id: "", project: projectName(mechanism.project || source.projects[0] && source.projects[0].name),
+        saved_at: String(source.saved_at || ""),
+        state: {tab: "mechanism", card: {}, artwork: {}, portrait: {}, entity: {},
+          mechanism: copy(mechanism), width: ""}, artwork: null, layouts: null});
+    }
+    return {schema: 2, current_id: "", works: works.map(work => normalizeWork(work, false)),
+      layouts: source.layouts ? copy(source.layouts) : null, applyLayouts: true};
+  }
+
   function encodeBackup(source) {
+    if (source && source.schema === 3) return encodeNativeBackup(source);
     const result = copy(source);
     const works = result.schema === 2 ? result.works : [result];
     for (const work of works) {
@@ -99,6 +226,7 @@ const BWPDiyLibrary = (() => {
     if (source.schema === 1) {
       return {schema: 1, works: [normalizeWork(source, true)], layouts: null, applyLayouts: false};
     }
+    if (source.schema === 3) return decodeNativeBackup(source);
     if (source.schema !== 2 || !Array.isArray(source.works) || !source.works.length || source.works.length > MAX_WORKS) {
       throw new Error("不是受支持的 BWPDIY 卡库备份");
     }
@@ -115,7 +243,7 @@ const BWPDiyLibrary = (() => {
     };
   }
 
-  return Object.freeze({workTitle, projectName, blankDraft, newWorkId, encodeBackup, decodeBackup});
+  return Object.freeze({workTitle, projectName, blankDraft, newWorkId, makeLibraryBackup, encodeBackup, decodeBackup});
 })();
 
 if (typeof module !== "undefined" && module.exports) module.exports = BWPDiyLibrary;
@@ -311,8 +439,7 @@ async function exportFullLibrary() {
   try {
     await saveDraftNow();
     const {works} = await draftStore.allWorks();
-    const encoded = BWPDiyLibrary.encodeBackup({schema: 2, current_id: currentWorkId,
-      works, layouts: {schema: 1, layouts: globalLayouts}});
+    const encoded = BWPDiyLibrary.encodeBackup(BWPDiyLibrary.makeLibraryBackup(works, globalLayouts));
     downloadBlob(new Blob([JSON.stringify(encoded)], {type: "application/json"}),
                  `bwpdiy-library-${new Date().toISOString().slice(0, 10)}.json`);
     log(`已导出完整卡库：${works.length} 部作品`);

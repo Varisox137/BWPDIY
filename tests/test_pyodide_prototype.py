@@ -1029,3 +1029,64 @@ vm.runInContext(source.slice(start, end) + '\nthis.rollback = rollbackImportedWo
         [shutil.which("node"), "-e", script, str(PROTOTYPE_DIR / "library.js")],
         capture_output=True, text=True, encoding="utf-8", timeout=10)
     assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node 不可用")
+def test_online_import_layout_before_ready_and_save_failure():
+    script = r"""
+const fs = require('fs');
+const vm = require('vm');
+const assert = require('node:assert');
+const librarySource = fs.readFileSync(process.argv[1], 'utf8');
+const layoutSource = fs.readFileSync(process.argv[2], 'utf8');
+const importStart = librarySource.indexOf('async function rollbackImportedWorks');
+const importEnd = librarySource.indexOf('\nasync function clearLocalLibrary', importStart);
+const saveStart = layoutSource.indexOf('async function saveLayoutNow');
+const saveEnd = layoutSource.indexOf('\ndocument.getElementById("l-btn-restore")', saveStart);
+function context(saveRejects) {
+  const calls = [];
+  const context = {
+    calls, tutorialMode: false, libraryBusy: false, libraryAvailable: true,
+    draftStatus: {}, defaultLayouts: null, globalLayouts: {机制: {font_size: 12}}, restoredLayouts: null,
+    layoutType: '机制', layoutSaveTimer: null,
+    BWPDiyLibrary: {
+      decodeBackup: () => ({applyLayouts: true, layouts: {schema: 1, layouts: {机制: {font_size: 20}}},
+        works: [{schema: 1, state: {tab: 'card', card: {name: '卡'}}, artwork: null}]}),
+      newWorkId: () => 'new-1',
+    },
+    deepCopy: value => JSON.parse(JSON.stringify(value)),
+    confirm: () => true, log: message => calls.push(['log', message]),
+    updateLibraryBusy: () => {}, saveDraftNow: async () => {}, workMeta: () => ({}),
+    activateWork: async () => calls.push(['activate']), buildLayoutTypes: () => {}, selectLayoutType: () => {},
+    updateStorageStatus: () => {},
+    draftStore: {
+      importWorks: async () => ({works: []}), deleteWork: async id => calls.push(['delete', id]),
+      listWorks: async () => ({works: []}), saveLayout: async value => {
+        calls.push(['saveLayout', value.layouts.机制.font_size]);
+        if (saveRejects) throw new Error('quota');
+      },
+    },
+    document: {getElementById: () => ({textContent: ''})},
+    clearTimeout: () => {},
+  };
+  vm.createContext(context);
+  vm.runInContext(librarySource.slice(importStart, importEnd) + '\n' + layoutSource.slice(saveStart, saveEnd), context);
+  return context;
+}
+(async () => {
+  const ready = context(false);
+  await ready.importBackupFile({size: 10, text: async () => '{}'});
+  assert(ready.calls.some(call => call[0] === 'saveLayout' && call[1] === 20), '初始化前也持久化导入布局');
+  assert.strictEqual(ready.globalLayouts.机制.font_size, 20);
+  const failed = context(true);
+  failed.defaultLayouts = {};
+  await failed.importBackupFile({size: 10, text: async () => '{}'});
+  assert(failed.calls.some(call => call[0] === 'delete' && call[1] === 'new-1'), '保存失败回滚新作品');
+  assert(!failed.calls.some(call => call[0] === 'activate'), '失败不得显示成功并切换作品');
+})().catch(error => { console.error(error); process.exit(1); });
+"""
+    result = subprocess.run(
+        [shutil.which("node"), "-e", script,
+         str(PROTOTYPE_DIR / "library.js"), str(PROTOTYPE_DIR / "layout.js")],
+        capture_output=True, text=True, encoding="utf-8", timeout=10)
+    assert result.returncode == 0, result.stderr

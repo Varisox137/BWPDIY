@@ -267,8 +267,10 @@ async function saveLayoutNow() {
     await draftStore.saveLayout({schema: 1, layouts: globalLayouts});
     document.getElementById("l-status").textContent = "已保存到当前浏览器";
     updateStorageStatus();
+    return true;
   } catch (error) {
     document.getElementById("l-status").textContent = `保存失败：${error.message}`;
+    return false;
   }
 }
 

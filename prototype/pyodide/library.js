@@ -483,8 +483,8 @@ async function rollbackImportedWorks(entries, layoutSnapshot) {
     if (defaultLayouts) {
       buildLayoutTypes();
       selectLayoutType(layoutType);
-      await saveLayoutNow();
     }
+    if (!await saveLayoutNow()) throw new Error("原布局恢复失败");
   }
 }
 
@@ -510,12 +510,12 @@ async function importBackupFile(file) {
     try {
       if (decoded.applyLayouts && decoded.layouts) {
         restoredLayouts = decoded.layouts.layouts;
+        globalLayouts = deepCopy(restoredLayouts);
         if (defaultLayouts) {
-          globalLayouts = restoredLayouts;
           buildLayoutTypes();
           selectLayoutType(layoutType);
-          await saveLayoutNow();
         }
+        if (!await saveLayoutNow()) throw new Error("导入布局保存失败");
       }
     } catch (error) {
       try { await rollbackImportedWorks(entries, layoutSnapshot); }

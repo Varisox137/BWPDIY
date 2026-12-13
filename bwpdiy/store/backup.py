@@ -558,7 +558,8 @@ def import_library_backup(library: Path, source: dict, *, layout_path: Path | No
                 new_id = old_id
                 latest = versions[0]
                 owner_id = shikigami_ids.get(latest.get("shikigami"), "")
-                if len(new_id) == 2 and latest["type"] != "协战" and len(owner_id) == 6:
+                if (len(new_id) == 2 and latest["type"] != "协战"
+                        and len(owner_id) == 6 and owner_id.isdigit()):
                     new_id = owner_id + new_id
                 if new_id and new_id in used_card_ids:
                     new_id = ""

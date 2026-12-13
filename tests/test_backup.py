@@ -439,3 +439,17 @@ def test_library_export_shares_write_snapshot_lock(client, monkeypatch):
         assert exported.result(3).status_code == 200
         assert written.result(3).status_code == 200
     assert blocked, "整库导出期间，另一个写请求不应读到跨文件中间状态"
+
+
+def test_shorthand_id_requires_numeric_six_digit_owner(tmp_path: Path):
+    main = {"type": "式神", "name": "主", "id": "abcdef", "faction": "红莲",
+            "power": 3, "health": 4, "version_date": "20261201"}
+    short = {"type": "战斗", "name": "简写", "id": "01", "shikigami": "主",
+             "level": 1, "rarity": "R", "power+": 0, "shield+": 0, "version_date": "20261201"}
+    backup = {"format": "bwpdiy-library", "schema": 3,
+              "projects": [{"name": "项目", "id": "", "release_date": "", "cards": [main, short]}],
+              "mechanisms": [], "images": [], "layouts": None}
+    result = import_library_backup(tmp_path / "target", backup)
+    groups = list_cards(tmp_path / "target", "项目")["cards"]
+    restored = load_card(tmp_path / "target", "项目", groups[0]["stem"])
+    assert restored["id"] == "01"

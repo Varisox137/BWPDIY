@@ -5299,9 +5299,11 @@ function exitMech() {{ curMech = null; }}
 async function refreshLayoutsAfterBackupImport() {{ refreshes.push(['layouts']); dirty = false; }}
 async function loadProjects(stem) {{ refreshes.push(['projects', stem]); }}
 async function loadMechs(stem) {{ refreshes.push(['mechs', stem]); }}
+let mutateOnImport = false;
 const fetch = async (url, options = {{}}) => {{
   calls.push(['fetch', url, options]);
   if (url === '/api/backup/import?apply_layout=1') {{
+    if (mutateOnImport) contentRev++;
     return {{ok: true, json: async () => ({{projects: 1, cards: 2, mechanisms: 1,
       renamed_projects: 1, reassigned_ids: 2, renamed_mechanisms: 1, dropped_mech_shikigami: 0,
       selection: {{project: '项目 2', stem: '新卡', mechanism: '新机制'}}}})}};
@@ -5328,6 +5330,11 @@ const fetch = async (url, options = {{}}) => {{
   assert.deepStrictEqual(refreshes, [['layouts'], ['projects', '新卡'], ['mechs', null]]);
   assert.strictEqual(curProject, '项目 2');
   assert.strictEqual(pendingStorageWrites, 0, '备份全过程结束后释放写锁');
+  refreshes.length = 0; curProject = '项目'; curCard = '卡'; mutateOnImport = true;
+  await importDesktopBackupFile(file);
+  assert.deepStrictEqual(refreshes, [['layouts']], '编辑变化仍刷新布局但不切换表单');
+  assert.strictEqual(curCard, '卡');
+  assert.strictEqual(pendingStorageWrites, 0);
   console.log('OK');
 }})().catch(error => {{ console.error(error); process.exit(1); }});
 """

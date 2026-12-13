@@ -132,14 +132,18 @@ async function importDesktopBackupFile(file) {
       method: 'POST', headers: {'Content-Type': 'application/json'}, body: text});
     if (!response.ok) throw new Error((await parseErrorDetail(response)).join('；'));
     const result = await response.json();
-    if (backupContextChanged(context)) {
-      backupStatus(backupImportSummary(result, '检测到当前编辑已变化，未清空表单或切换选择'));
-      return;
-    }
+    const contextChanged = backupContextChanged(context);
     let layoutWarning = '';
-    if (hasLayout) {
+    if (hasLayout && dirty === context.dirty && singleDirty === context.singleDirty) {
       try { await refreshLayoutsAfterBackupImport(); }
       catch (error) { layoutWarning = `布局已写入，但界面刷新失败：${error.message}`; }
+    } else if (hasLayout && contextChanged) {
+      layoutWarning = '当前布局也有新修改，未用导入布局覆盖内存；请手动处理后再保存';
+    }
+    if (contextChanged) {
+      backupStatus(backupImportSummary(result,
+        ['检测到当前编辑已变化，未清空表单或切换选择', layoutWarning].filter(Boolean).join('；')));
+      return;
     }
     const selected = result.selection || {};
     curProject = selected.project || null;

@@ -85,6 +85,9 @@ body { margin: 0; font-family: var(--ui-font); font-size: 13px; line-height: 1.5
   #l-cardprops input[type="number"] { width: 50px; }
   #l-cardprops textarea { width: 195px; height: 64px; font-size: 12px; }
   .note { font-size: 11px; color: #777; }
+  #c-backup-actions { padding-top: 8px; border-top: 1px solid var(--ui-border); margin-top: 12px; }
+  #c-backup-status { white-space: pre-line; overflow-wrap: anywhere; }
+  #c-backup-status.error { color: #c0392b; }
   #l-status { color: #ffd77a; margin-left: 8px; }
   #l-frame-variants, #c-frame-variants { color: #d9b96a; font-size: 12px; margin: 4px 0; }
   #l-frame-variants .fv, #c-frame-variants .fv { margin: 0 3px; font-size: 12px; }

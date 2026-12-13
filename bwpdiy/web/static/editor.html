@@ -55,6 +55,13 @@
     </div>
     <div id="c-ask-mech"></div>
     <div id="c-ask-home"><div id="c-ask"></div></div>
+    <div id="c-backup-actions" class="btnrow">
+      <button id="c-export-work">导出当前作品</button>
+      <button id="c-export-library">导出完整卡库</button>
+      <button id="c-import-backup">导入作品/卡库</button>
+    </div>
+    <input id="c-backup-file" type="file" accept=".json,application/json" hidden>
+    <div id="c-backup-status" class="note" role="status" aria-live="polite"></div>
     <div id="c-list-error"></div>
   </div>
   <div id="c-mid">
@@ -226,6 +233,7 @@
 <script src="editor-mech.js"></script>
 <script src="editor-layout.js"></script>
 <script src="editor-tutorial.js"></script>
+<script src="editor-backup.js"></script>
 <script src="editor-main.js"></script>
 </body>
 </html>

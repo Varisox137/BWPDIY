@@ -1,0 +1,123 @@
+// ================= 当前作品 / 完整卡库备份 =================
+function backupStatus(text, isError = false) {
+  const element = document.getElementById('c-backup-status');
+  element.textContent = text;
+  element.classList.toggle('error', isError);
+}
+
+function backupFilename(kind) {
+  return `bwpdiy-${kind}-${new Date().toISOString().slice(0, 10)}.json`;
+}
+
+async function downloadBackupResponse(response, filename) {
+  const url = URL.createObjectURL(await response.blob());
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+function missingImageNote(response) {
+  const count = Number(response.headers.get('X-BWPDIY-Missing-Images') || 0);
+  return count > 0 ? `；${count} 个卡图文件缺失，未包含在备份中` : '';
+}
+
+async function exportCurrentWorkBackup() {
+  if (tutorialMode || askBusy() || storageBusy()) return;
+  let body;
+  if (curMech && mechForm) {
+    body = {kind: 'mechanism', stem: curMech, data: mechForm,
+      project: curProject || mechForm.project || '默认项目'};
+  } else if (curProject && curCard && formData) {
+    body = {kind: 'card', project: curProject, stem: curCard, data: formData};
+  } else {
+    backupStatus('请先选择要导出的卡牌或机制。', true);
+    return;
+  }
+  backupStatus('正在导出当前作品…');
+  try {
+    const response = await fetch('/api/backup/work', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    if (!response.ok) throw new Error((await parseErrorDetail(response)).join('；'));
+    await downloadBackupResponse(response, backupFilename('work'));
+    backupStatus('当前作品已导出（包含未保存修改）' + missingImageNote(response));
+  } catch (error) {
+    backupStatus(`当前作品导出失败：${error.message}`, true);
+  }
+}
+
+async function exportFullLibraryBackup() {
+  if (tutorialMode || askBusy() || storageBusy()) return;
+  if (hasUnsavedChanges()) {
+    backupStatus('完整卡库只包含已保存内容，请先保存当前卡牌、机制、项目与布局修改。', true);
+    return;
+  }
+  backupStatus('正在导出完整卡库…');
+  try {
+    const response = await fetch('/api/backup/library');
+    if (!response.ok) throw new Error((await parseErrorDetail(response)).join('；'));
+    await downloadBackupResponse(response, backupFilename('library'));
+    backupStatus('完整卡库已导出' + missingImageNote(response));
+  } catch (error) {
+    backupStatus('完整卡库导出失败：' + error.message, true);
+  }
+}
+
+async function importDesktopBackupFile(file) {
+  if (tutorialMode || askBusy() || storageBusy() || !file) return;
+  if (file.size > 200 * 1024 * 1024) {
+    backupStatus('备份文件超过 200 MiB。', true);
+    return;
+  }
+  if (!await confirmDiscard()) return;
+  let text, source;
+  try {
+    text = await file.text();
+    source = JSON.parse(text);
+  } catch (error) {
+    backupStatus(`备份 JSON 解析失败：${error.message}`, true);
+    return;
+  }
+  const hasLayout = source && source.schema !== 1 && source.layouts;
+  const message = hasLayout
+    ? '导入将合并作品，不会覆盖或删除既有项目；备份中的全局布局会覆盖当前全局布局。是否继续？'
+    : '导入将合并作品，不会覆盖或删除既有项目。是否继续？';
+  if (!confirm(message)) return;
+  backupStatus('正在导入备份…');
+  try {
+    const response = await fetch(`/api/backup/import?apply_layout=${hasLayout ? 1 : 0}`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: text});
+    if (!response.ok) throw new Error((await parseErrorDetail(response)).join('；'));
+    const result = await response.json();
+    const selected = result.selection || {};
+    curProject = selected.project || null;
+    curCard = null;
+    if (curMech) exitMech();
+    clearCard();
+    await loadProjects(selected.stem || null);
+    await loadMechs(selected.stem ? null : (selected.mechanism || null));
+    const notes = [`已导入 ${result.projects} 个项目、${result.cards} 个卡牌版本、${result.mechanisms} 个机制版本`];
+    if (result.renamed_projects) notes.push(`重命名项目 ${result.renamed_projects} 个`);
+    if (result.reassigned_ids) notes.push(`重编号卡牌组 ${result.reassigned_ids} 个`);
+    if (result.renamed_mechanisms) notes.push(`重命名机制组 ${result.renamed_mechanisms} 个`);
+    if (result.dropped_mech_shikigami) notes.push(`单作品机制转为项目归属 ${result.dropped_mech_shikigami} 个`);
+    backupStatus(notes.join('；'));
+  } catch (error) {
+    backupStatus(`导入失败：${error.message}`, true);
+  }
+}
+
+document.getElementById('c-export-work').onclick = exportCurrentWorkBackup;
+document.getElementById('c-export-library').onclick = exportFullLibraryBackup;
+document.getElementById('c-import-backup').onclick = () => {
+  if (!tutorialMode && !askBusy() && !storageBusy()) document.getElementById('c-backup-file').click();
+};
+document.getElementById('c-backup-file').onchange = async event => {
+  try {
+    const file = event.target.files && event.target.files[0];
+    if (file) await importDesktopBackupFile(file);
+  } finally {
+    event.target.value = '';
+  }
+};

@@ -5,7 +5,7 @@
 ## 架构红线
 
 - 分层方向：`render`（纯 PIL）← `store`（卡牌库与校验）← `web`（FastAPI 编辑器）。`render` 不得 import `store/web`；基础包只依赖 Pillow，PyYAML/FastAPI/Uvicorn 属 `web` 可选依赖。
-- 前端无构建：`editor.html` 只保留结构，`editor.css` 与 `editor-{core,cards,battle,mech,layout,tutorial,main}.js` 按固定顺序以经典脚本加载。共享全局词法依赖不变，禁止擅自改为 ES Module 或引入框架；Node 测试按 HTML 顺序拼接真实脚本。
+- 前端无构建：`editor.html` 只保留结构，`editor.css` 与 `editor-{core,cards,battle,mech,layout,tutorial,backup,main}.js` 按固定顺序以经典脚本加载。共享全局词法依赖不变，禁止擅自改为 ES Module 或引入框架；Node 测试按 HTML 顺序拼接真实脚本。
 - `legacy/` 只读封存；`library/` 是用户创作数据，gitignore，不提交。
 - `prototype/pyodide/` 是隔离的在线本地版实验：Pyodide + Pillow 在 Web Worker 内运行，静态服务器仅在固定根路径白名单提供文件和运行时包（排除 PSD），旧路径/目录/未知 API 均 404；运行时包进程内只构建一次并按 2 MiB 分包（`runtime.json` + `runtime-chunks/`），不提供整包下载端点；正常资源默认全局限流 120/分钟、突发 30，异常请求使用独立配额（10s 内 8 次、冷却 300s），不得消耗正常资源配额或使异常冷却拦截正常资源；连接 8、请求头超时 20s/响应 120s，安全边界见 `docs/online-security.md`。来源默认只取 socket 对端并忽略转发头，`--client-ip-header` 仅供可信代理覆盖写入单个 IP 时启用。不得加入渲染/写盘 API 或暴露仓库其他目录；唯一例外是 `/api/log-admin/` 提取码鉴权的只读日志接口，运维页 `/log-admin/` 与 API 均禁缓存且不经 Service Worker；不参与 exe 打包。
 - 在线运行时使用 `scripts/build_online_fonts.py` 预生成的 `runtime-fonts.zip/json`：保留 GB2312、原字体常用非 CJK 字符及 FreeType CJK 蓝色区域参考字；构建固定 fontTools 版本并逐字比较多尺寸位图/边界/字宽，产物须确定性。服务器校验后按原 `assets/fonts` 路径替换，桥接提供字符清单，前端显示缺字提示。正式字体变更必须重建两产物并递增 `RUNTIME_CACHE`；Termux 运行无需 fontTools。生僻字完整回退仍待实现，不得声称在线支持原字体全集。
@@ -41,6 +41,7 @@
 - 项目级 YAML 快照保护保存联动，失败回滚；web 本地写操作串行。图片原子写入，写图后保存失败只恢复图片，不回滚此前已写入的项目/所属式神 YAML。
 - 正常退出、闲置终止、手动退出和更新替换前调用 `cleanup_unused_images`；任一 YAML 不可读或 images/ 为外链时跳过该项目，路径先 resolve 比较。
 - schema 字段只增不改，机制未实现不进数据。stat 数值最多 10 位；artwork/portrait 数值有限；布局数值有限且绝对值 ≤8192。2.0 仅接受当前 YYYYMMDD 日期与机制字段，不再归一短横线日期或静默清除早期 `marks`。
+- 桌面/官方在线备份由 `store/backup.py` 与在线 `library.js` 转换：当前作品 schema 1，完整卡库 `format=bwpdiy-library, schema=3`，旧 schema 1/2 可读。整库含逐版本项目/卡牌/机制、去重图片与全局布局；桌面导入只新增项目/机制，同名项目与机制、冲突 ID 自动改名或重编号，失败回滚。第三方私有格式不做适配。
 - GUI 在新建非式神、非协战卡时选择 `token: true` 作为衍生牌，创建后不在右栏切换；衍生牌默认无稀有度。衍生物式神用类型与 `shikigami`，支持 `special_type`，不提供头像预览/参数/导出。
 - `burst/status` 仅临时渲染字段，不进 store schema 或持久化。爆能以独立 `pos` 定位于大卡右上角，旧等级相对 `offset` 加载时按新旧默认位置差迁移；特殊状态仍随等级锚点。`inline_faction_style` 为 1/2/3，缺省 1；扩展控件隐藏时不清空已保存值。觉醒牌可选 `entity_shikigami` 字符串仅用于桌面编辑器计算小卡默认基础身材，缺省跟随 `shikigami`，不改变归属、卡图或 BWPro 调用。
 

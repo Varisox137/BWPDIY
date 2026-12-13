@@ -36,7 +36,7 @@ def test_editor_static_assets(client):
     """拆分后的 HTML 引用必须由真实服务提供，且不得遮蔽现有 API。"""
     for name in ("editor.css", "editor-tutorial.css", "editor-core.js", "editor-cards.js",
                  "editor-battle.js", "editor-mech.js", "editor-layout.js", "editor-tutorial.js",
-                 "editor-main.js"):
+                 "editor-backup.js", "editor-main.js"):
         r = client.get(f"/{name}")
         assert r.status_code == 200 and r.content
     assert client.get("/api/version").status_code == 200
@@ -5256,5 +5256,72 @@ async function fetch(url, options) {{ requests.push({{url, options}}); return {{
   }});
   console.log('OK');
 }})().catch(e => {{ console.error(e); process.exit(1); }});
+"""
+    _run_node(tmp_path, driver)
+
+
+def test_desktop_backup_controls_structure():
+    html = EDITOR_HTML.read_text(encoding="utf-8")
+    for element_id in ("c-export-work", "c-export-library", "c-import-backup",
+                       "c-backup-file", "c-backup-status"):
+        assert f'id="{element_id}"' in html
+    assert html.index('src="editor-tutorial.js"') < html.index('src="editor-backup.js"') < html.index('src="editor-main.js"')
+
+
+@pytest.mark.skipif(NODE is None, reason="node 不可用")
+def test_desktop_backup_controls_export_and_import(tmp_path):
+    source = (EDITOR_HTML.parent / "editor-backup.js").read_text(encoding="utf-8")
+    functions = "\n".join(_extract_js(source, decl) for decl in (
+        "async function exportCurrentWorkBackup()",
+        "async function exportFullLibraryBackup()",
+        "async function importDesktopBackupFile(file)",
+    ))
+    driver = f"""
+const assert = require('node:assert');
+let tutorialMode = false, curProject = '项目', curCard = '卡', curMech = null;
+let formData = {{name: '未保存名称'}}, mechForm = null;
+const calls = [], statuses = [], refreshes = [];
+function storageBusy() {{ return false; }}
+function askBusy() {{ return false; }}
+function hasUnsavedChanges() {{ return true; }}
+function backupStatus(text) {{ statuses.push(text); }}
+async function downloadBackupResponse(response, filename) {{ calls.push(['download', filename]); }}
+async function parseErrorDetail(response) {{ return ['错误']; }}
+async function confirmDiscard() {{ return true; }}
+function confirm(message) {{ calls.push(['confirm', message]); return true; }}
+function clearCard() {{ curCard = null; }}
+function exitMech() {{ curMech = null; }}
+async function loadProjects(stem) {{ refreshes.push(['projects', stem]); }}
+async function loadMechs(stem) {{ refreshes.push(['mechs', stem]); }}
+const fetch = async (url, options = {{}}) => {{
+  calls.push(['fetch', url, options]);
+  if (url === '/api/backup/import?apply_layout=1') {{
+    return {{ok: true, json: async () => ({{projects: 1, cards: 2, mechanisms: 1,
+      renamed_projects: 1, reassigned_ids: 2, renamed_mechanisms: 1, dropped_mech_shikigami: 0,
+      selection: {{project: '项目 2', stem: '新卡', mechanism: '新机制'}}}})}};
+  }}
+  return {{ok: true, headers: {{get: () => '0'}}}};
+}};
+{functions}
+(async () => {{
+  await exportCurrentWorkBackup();
+  const current = calls.find(call => call[0] === 'fetch' && call[1] === '/api/backup/work');
+  assert(current);
+  assert.strictEqual(JSON.parse(current[2].body).data.name, '未保存名称');
+  const before = calls.length;
+  await exportFullLibraryBackup();
+  assert.strictEqual(calls.length, before, '脏状态不得导出完整卡库');
+  assert(statuses.some(text => text.includes('先保存')));
+  const file = {{size: 100, text: async () => JSON.stringify({{schema: 3,
+    format: 'bwpdiy-library', projects: [], mechanisms: [], images: [],
+    layouts: {{schema: 1, layouts: {{机制: {{}}}}}}}})}};
+  await importDesktopBackupFile(file);
+  const imported = calls.find(call => call[0] === 'fetch' && call[1] === '/api/backup/import?apply_layout=1');
+  assert(imported, '带布局整库应确认并应用布局');
+  assert(calls.some(call => call[0] === 'confirm' && call[1].includes('覆盖当前全局布局')));
+  assert.deepStrictEqual(refreshes, [['projects', '新卡'], ['mechs', null]]);
+  assert.strictEqual(curProject, '项目 2');
+  console.log('OK');
+}})().catch(error => {{ console.error(error); process.exit(1); }});
 """
     _run_node(tmp_path, driver)

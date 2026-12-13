@@ -23,6 +23,40 @@ function missingImageNote(response) {
   return count > 0 ? `；${count} 个卡图文件缺失，未包含在备份中` : '';
 }
 
+async function refreshLayoutsAfterBackupImport() {
+  if (cardLayoutMode) exitCardLayout();
+  const response = await fetch('/api/layout', {cache: 'reload'});
+  if (!response.ok) throw new Error((await parseErrorDetail(response)).join('；'));
+  layouts = await response.json();
+  dirty = false;
+  singleDirty = false;
+  captureLayoutSnapshot();
+  if (layoutInited) {
+    buildTypes();
+    selectType(curType);
+  }
+}
+
+function backupEditContext() {
+  return {contentRev, projectContentRev, curProject, curCard, curMech, dirty, singleDirty};
+}
+
+function backupContextChanged(context) {
+  return contentRev !== context.contentRev || projectContentRev !== context.projectContentRev ||
+    curProject !== context.curProject || curCard !== context.curCard || curMech !== context.curMech ||
+    dirty !== context.dirty || singleDirty !== context.singleDirty;
+}
+
+function backupImportSummary(result, suffix = '') {
+  const notes = [`已导入 ${result.projects} 个项目、${result.cards} 个卡牌版本、${result.mechanisms} 个机制版本`];
+  if (result.renamed_projects) notes.push(`重命名项目 ${result.renamed_projects} 个`);
+  if (result.reassigned_ids) notes.push(`重编号卡牌组 ${result.reassigned_ids} 个`);
+  if (result.renamed_mechanisms) notes.push(`重命名机制组 ${result.renamed_mechanisms} 个`);
+  if (result.dropped_mech_shikigami) notes.push(`单作品机制转为项目归属 ${result.dropped_mech_shikigami} 个`);
+  if (suffix) notes.push(suffix);
+  return notes.join('；');
+}
+
 async function exportCurrentWorkBackup() {
   if (tutorialMode || askBusy() || storageBusy()) return;
   let body;
@@ -36,6 +70,7 @@ async function exportCurrentWorkBackup() {
     return;
   }
   backupStatus('正在导出当前作品…');
+  pendingStorageWrites++;
   try {
     const response = await fetch('/api/backup/work', {
       method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
@@ -44,6 +79,8 @@ async function exportCurrentWorkBackup() {
     backupStatus('当前作品已导出（包含未保存修改）' + missingImageNote(response));
   } catch (error) {
     backupStatus(`当前作品导出失败：${error.message}`, true);
+  } finally {
+    pendingStorageWrites--;
   }
 }
 
@@ -54,6 +91,7 @@ async function exportFullLibraryBackup() {
     return;
   }
   backupStatus('正在导出完整卡库…');
+  pendingStorageWrites++;
   try {
     const response = await fetch('/api/backup/library');
     if (!response.ok) throw new Error((await parseErrorDetail(response)).join('；'));
@@ -61,6 +99,8 @@ async function exportFullLibraryBackup() {
     backupStatus('完整卡库已导出' + missingImageNote(response));
   } catch (error) {
     backupStatus('完整卡库导出失败：' + error.message, true);
+  } finally {
+    pendingStorageWrites--;
   }
 }
 
@@ -70,7 +110,6 @@ async function importDesktopBackupFile(file) {
     backupStatus('备份文件超过 200 MiB。', true);
     return;
   }
-  if (!await confirmDiscard()) return;
   let text, source;
   try {
     text = await file.text();
@@ -80,16 +119,28 @@ async function importDesktopBackupFile(file) {
     return;
   }
   const hasLayout = source && source.schema !== 1 && source.layouts;
+  if (!await confirmBackupDiscard(!!hasLayout)) return;
   const message = hasLayout
     ? '导入将合并作品，不会覆盖或删除既有项目；备份中的全局布局会覆盖当前全局布局。是否继续？'
     : '导入将合并作品，不会覆盖或删除既有项目。是否继续？';
   if (!confirm(message)) return;
   backupStatus('正在导入备份…');
+  pendingStorageWrites++;
+  const context = backupEditContext();
   try {
     const response = await fetch(`/api/backup/import?apply_layout=${hasLayout ? 1 : 0}`, {
       method: 'POST', headers: {'Content-Type': 'application/json'}, body: text});
     if (!response.ok) throw new Error((await parseErrorDetail(response)).join('；'));
     const result = await response.json();
+    if (backupContextChanged(context)) {
+      backupStatus(backupImportSummary(result, '检测到当前编辑已变化，未清空表单或切换选择'));
+      return;
+    }
+    let layoutWarning = '';
+    if (hasLayout) {
+      try { await refreshLayoutsAfterBackupImport(); }
+      catch (error) { layoutWarning = `布局已写入，但界面刷新失败：${error.message}`; }
+    }
     const selected = result.selection || {};
     curProject = selected.project || null;
     curCard = null;
@@ -97,14 +148,11 @@ async function importDesktopBackupFile(file) {
     clearCard();
     await loadProjects(selected.stem || null);
     await loadMechs(selected.stem ? null : (selected.mechanism || null));
-    const notes = [`已导入 ${result.projects} 个项目、${result.cards} 个卡牌版本、${result.mechanisms} 个机制版本`];
-    if (result.renamed_projects) notes.push(`重命名项目 ${result.renamed_projects} 个`);
-    if (result.reassigned_ids) notes.push(`重编号卡牌组 ${result.reassigned_ids} 个`);
-    if (result.renamed_mechanisms) notes.push(`重命名机制组 ${result.renamed_mechanisms} 个`);
-    if (result.dropped_mech_shikigami) notes.push(`单作品机制转为项目归属 ${result.dropped_mech_shikigami} 个`);
-    backupStatus(notes.join('；'));
+    backupStatus(backupImportSummary(result, layoutWarning));
   } catch (error) {
     backupStatus(`导入失败：${error.message}`, true);
+  } finally {
+    pendingStorageWrites--;
   }
 }
 

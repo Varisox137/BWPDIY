@@ -5272,6 +5272,9 @@ def test_desktop_backup_controls_structure():
 def test_desktop_backup_controls_export_and_import(tmp_path):
     source = (EDITOR_HTML.parent / "editor-backup.js").read_text(encoding="utf-8")
     functions = "\n".join(_extract_js(source, decl) for decl in (
+        "function backupEditContext()",
+        "function backupContextChanged(context)",
+        "function backupImportSummary(result, suffix = '')",
         "async function exportCurrentWorkBackup()",
         "async function exportFullLibraryBackup()",
         "async function importDesktopBackupFile(file)",
@@ -5280,6 +5283,8 @@ def test_desktop_backup_controls_export_and_import(tmp_path):
 const assert = require('node:assert');
 let tutorialMode = false, curProject = '项目', curCard = '卡', curMech = null;
 let formData = {{name: '未保存名称'}}, mechForm = null;
+let pendingStorageWrites = 0, contentRev = 0, projectContentRev = 0;
+let dirty = true, singleDirty = false, cardLayoutMode = null;
 const calls = [], statuses = [], refreshes = [];
 function storageBusy() {{ return false; }}
 function askBusy() {{ return false; }}
@@ -5287,10 +5292,11 @@ function hasUnsavedChanges() {{ return true; }}
 function backupStatus(text) {{ statuses.push(text); }}
 async function downloadBackupResponse(response, filename) {{ calls.push(['download', filename]); }}
 async function parseErrorDetail(response) {{ return ['错误']; }}
-async function confirmDiscard() {{ return true; }}
+async function confirmBackupDiscard() {{ return true; }}
 function confirm(message) {{ calls.push(['confirm', message]); return true; }}
 function clearCard() {{ curCard = null; }}
 function exitMech() {{ curMech = null; }}
+async function refreshLayoutsAfterBackupImport() {{ refreshes.push(['layouts']); dirty = false; }}
 async function loadProjects(stem) {{ refreshes.push(['projects', stem]); }}
 async function loadMechs(stem) {{ refreshes.push(['mechs', stem]); }}
 const fetch = async (url, options = {{}}) => {{
@@ -5319,9 +5325,68 @@ const fetch = async (url, options = {{}}) => {{
   const imported = calls.find(call => call[0] === 'fetch' && call[1] === '/api/backup/import?apply_layout=1');
   assert(imported, '带布局整库应确认并应用布局');
   assert(calls.some(call => call[0] === 'confirm' && call[1].includes('覆盖当前全局布局')));
-  assert.deepStrictEqual(refreshes, [['projects', '新卡'], ['mechs', null]]);
+  assert.deepStrictEqual(refreshes, [['layouts'], ['projects', '新卡'], ['mechs', null]]);
   assert.strictEqual(curProject, '项目 2');
+  assert.strictEqual(pendingStorageWrites, 0, '备份全过程结束后释放写锁');
   console.log('OK');
 }})().catch(error => {{ console.error(error); process.exit(1); }});
 """
     _run_node(tmp_path, driver)
+
+
+@pytest.mark.skipif(NODE is None, reason="node 不可用")
+def test_backup_import_refreshes_loaded_layout(tmp_path):
+    source = (EDITOR_HTML.parent / "editor-backup.js").read_text(encoding="utf-8")
+    refresh = _extract_js(source, "async function refreshLayoutsAfterBackupImport()")
+    driver = f"""
+const assert = require('node:assert');
+let layouts = {{机制: {{font_size: 12}}}}, dirty = true, singleDirty = true, layoutInited = true;
+let cardLayoutMode = 'old', curType = '式神';
+const calls = [];
+function exitCardLayout() {{ cardLayoutMode = null; singleDirty = false; calls.push(['exit']); }}
+function captureLayoutSnapshot() {{ calls.push(['snapshot', layouts.机制.font_size]); }}
+function buildTypes() {{ calls.push(['build']); }}
+function selectType(type) {{ calls.push(['select', type]); }}
+const fetch = async () => ({{ok: true, json: async () => ({{机制: {{font_size: 20}}}})}});
+{refresh}
+(async () => {{
+  await refreshLayoutsAfterBackupImport();
+  assert.strictEqual(layouts.机制.font_size, 20);
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(calls, [['exit'], ['snapshot', 20], ['build'], ['select', '式神']]);
+  console.log('OK');
+}})().catch(error => {{ console.error(error); process.exit(1); }});
+"""
+    _run_node(tmp_path, driver)
+
+
+@pytest.mark.skipif(NODE is None, reason="node 不可用")
+def test_confirm_discard_covers_layout_dirty(tmp_path):
+    cards = (EDITOR_HTML.parent / "editor-cards.js").read_text(encoding="utf-8")
+    confirm = _extract_js(cards, "async function confirmBackupDiscard(includeGlobalLayout)")
+    driver = f"""
+const assert = require('node:assert');
+let tutorialMode = false, cDirty = false, mDirty = false, pDirty = false;
+let dirty = true, singleDirty = false;
+const prompts = [];
+function askBusy() {{ return false; }}
+function storageBusy() {{ return false; }}
+async function confirmDiscard() {{ return true; }}
+async function sessionConfirm(message) {{ prompts.push(message); return true; }}
+{confirm}
+(async () => {{
+  assert.strictEqual(await confirmBackupDiscard(true), true);
+  assert(prompts.some(text => text.includes('布局')));
+  dirty = false; singleDirty = true;
+  assert.strictEqual(await confirmBackupDiscard(false), true);
+  assert.strictEqual(prompts.length, 2, '单卡布局切换前始终确认');
+  console.log('OK');
+}})().catch(error => {{ console.error(error); process.exit(1); }});
+"""
+    _run_node(tmp_path, driver)
+
+
+def test_backup_keyboard_input_lock_contract():
+    core = (EDITOR_HTML.parent / "editor-core.js").read_text(encoding="utf-8")
+    assert "addEventListener('beforeinput'" in core
+    assert "pendingStorageWrites" in core

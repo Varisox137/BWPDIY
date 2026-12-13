@@ -76,6 +76,11 @@ document.addEventListener('click', ev => {
   const button = ev.target.closest('button');
   if (button) guiDebug('button.click', button.id || button.textContent.trim().slice(0, 80));
 }, true);
+document.addEventListener('beforeinput', ev => {
+  if (!pendingStorageWrites) return;
+  ev.preventDefault();
+  storageBusy();
+}, true);
 document.addEventListener('change', ev => {
   const el = ev.target;
   if (!el.matches('input, select, textarea') || el.type === 'file') return;

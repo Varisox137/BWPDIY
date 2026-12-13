@@ -106,6 +106,12 @@ async function confirmDiscard() {
   if (pDirty) { projectData = deepCopy(savedProjectData); pDirty = false; }
   return true;
 }
+async function confirmBackupDiscard(includeGlobalLayout) {
+  if (!await confirmDiscard()) return false;
+  if ((singleDirty || (includeGlobalLayout && dirty)) && !await sessionConfirm(
+      '布局有未保存修改，继续将丢弃这些修改，继续？', 'unsaved')) return false;
+  return true;
+}
 
 // ---- 项目列表 ----
 async function loadProjects(selectStem = null) {

@@ -17,6 +17,7 @@ from .projects import (
     StoreError,
     _all_card_data,
     _check_name,
+    _split_stem,
     atomic_write_bytes,
     create_project,
     delete_mechanism,
@@ -121,11 +122,19 @@ def _ui_card(data: dict) -> tuple[dict, dict, dict]:
     return card, artwork, portrait
 
 
+def _project_images_dir(library: Path, project: str) -> Path:
+    library = Path(library)
+    project_dir = library / project
+    if project_dir.is_symlink() or project_dir.resolve().parent != library.resolve():
+        raise StoreError(f"项目目录越出卡牌库或为符号链接：{project}", code="path_escape")
+    return project_dir / "images"
+
+
 def export_card_work(library: Path, project: str, data: dict) -> tuple[dict, int]:
     """当前卡牌转在线 schema 1；只包含首图，不改写本地数据。"""
     card, artwork, portrait = _ui_card(data)
     images: list[dict] = []
-    missing = _pack_image(Path(library) / project / "images", data,
+    missing = _pack_image(_project_images_dir(library, project), data,
                           _image_refs(data, first_only=True)[0], project, {}, images)
     packed = None
     if images:
@@ -151,11 +160,14 @@ def export_mechanism_work(project: str, data: dict) -> dict:
 
 def export_library_backup(library: Path, layouts: dict) -> tuple[dict, int]:
     """导出完整原生库；任何损坏 YAML 都明确失败，避免静默生成缺卡备份。"""
+    if not isinstance(layouts, dict) or not layouts or not layout_numbers_valid(layouts):
+        raise StoreError("布局为空或含非法数值，拒绝导出", code="invalid_data")
     projects = []
     images: list[dict] = []
     cache: dict = {}
     missing = 0
     for project in list_projects(library):
+        images_dir = _project_images_dir(library, project)
         meta = load_project(library, project)
         groups = list_cards(library, project)
         cards = []
@@ -164,8 +176,7 @@ def export_library_backup(library: Path, layouts: dict) -> tuple[dict, int]:
                 data = load_card(library, project, version["stem"])
                 cards.append(data)
                 for ref in _image_refs(data):
-                    missing += int(_pack_image(Path(library) / project / "images", data, ref,
-                                               project, cache, images))
+                    missing += int(_pack_image(images_dir, data, ref, project, cache, images))
         projects.append({"name": project, "id": meta["id"],
                          "release_date": meta["release_date"], "cards": cards})
     mechanisms = [load_mechanism(library, version["stem"])
@@ -296,6 +307,8 @@ def _native_from_work(work, index: int, projects: dict, images: dict) -> None:
     tab = state.get("tab")
     if tab == "card":
         data = copy.deepcopy(_object(state.get("card") or {}, "卡牌状态"))
+        data.pop("artwork", None)
+        data.pop("portrait", None)
         auto_layout = data.pop("auto_layout", True)
         if auto_layout is False:
             data["text_layout"] = "off"
@@ -323,6 +336,7 @@ def _native_from_work(work, index: int, projects: dict, images: dict) -> None:
             data["artwork"] = {"images": [artwork]}
         if portrait:
             data["portrait"] = portrait
+        _check_card_image_paths(data)
         errors = validate_card(data)
         if errors:
             _invalid("；".join(errors))
@@ -459,7 +473,8 @@ def _check_version_groups(projects: list[dict], mechanisms: list[dict]) -> None:
 def _unique_name(base: str, used: set[str]) -> str:
     candidate = base
     suffix = 2
-    while candidate in used:
+    folded = {name.casefold() for name in used}
+    while candidate.casefold() in folded:
         candidate = f"{base} {suffix}"
         suffix += 1
     return candidate
@@ -489,7 +504,10 @@ def import_library_backup(library: Path, source: dict, *, layout_path: Path | No
     project_ids = {load_project(library, name)["id"] for name in existing_projects}
     used_card_ids = {data["id"] for data in _all_card_data(library)
                      if isinstance(data.get("id"), str) and data["id"]}
-    used_mechanisms = {group["name"] for group in list_mechanisms(library)}
+    used_mechanisms = {group["name"] for group in list_mechanisms(library) if group["name"]}
+    mechanism_dir = library / MECH_DIR_NAME
+    if mechanism_dir.is_dir():
+        used_mechanisms.update(_split_stem(path.stem)[0] for path in mechanism_dir.glob("*.yaml"))
     created_projects: list[str] = []
     created_mechanisms: list[str] = []
     project_mapping: dict[str, str] = {}
@@ -519,8 +537,8 @@ def import_library_backup(library: Path, source: dict, *, layout_path: Path | No
             project_id = source_project["id"]
             if project_id and project_id in project_ids:
                 project_id = ""
+            created_projects.append(name)  # 建项中途失败也由外层清理本次目录
             create_project(library, name, project_id, source_project["release_date"])
-            created_projects.append(name)
             if project_id:
                 project_ids.add(project_id)
             first_project = first_project or name
@@ -530,6 +548,7 @@ def import_library_backup(library: Path, source: dict, *, layout_path: Path | No
                     atomic_write_bytes(images_dir / path, raw)
 
             groups: dict[tuple[str, str], list[dict]] = {}
+            shikigami_ids: dict[str, str] = {}
             for data in source_project["cards"]:
                 groups.setdefault((data.get("id") or "", data["name"]), []).append(data)
             ordered = sorted(groups.items(), key=lambda item: not (
@@ -537,18 +556,35 @@ def import_library_backup(library: Path, source: dict, *, layout_path: Path | No
             for (old_id, _name), versions in ordered:
                 versions = sorted(versions, key=lambda data: data.get("version_date") or "", reverse=True)
                 new_id = old_id
+                latest = versions[0]
+                owner_id = shikigami_ids.get(latest.get("shikigami"), "")
+                if len(new_id) == 2 and latest["type"] != "协战" and len(owner_id) == 6:
+                    new_id = owner_id + new_id
                 if new_id and new_id in used_card_ids:
                     new_id = ""
                     reassigned_ids += 1
-                for index, original in enumerate(versions):
+                for original in versions:
                     data = copy.deepcopy(original)
                     data["id"] = new_id
+                    if new_id != old_id:
+                        artwork = data.get("artwork")
+                        refs = artwork.get("images") if isinstance(artwork, dict) else None
+                        first = refs[0] if isinstance(refs, list) and refs and isinstance(refs[0], dict) else {}
+                        if not first.get("path"):
+                            fallback = f"{old_id or data['name']}.png"
+                            if (original_name, fallback) in decoded["images"]:
+                                first = dict(first)
+                                first["path"] = fallback
+                                data["artwork"] = dict(artwork) if isinstance(artwork, dict) else {}
+                                data["artwork"]["images"] = [first, *(list(refs[1:]) if isinstance(refs, list) else [])]
                     base = new_id or data["name"]
                     stem = f"{base}@{data.get('version_date')}" if len(versions) > 1 else base
                     path, _ = save_card(library, name, stem, data)
                     saved = load_card(library, name, path.stem)
                     new_id = saved["id"]
                     used_card_ids.add(new_id)
+                    if saved["type"] == "式神" and not saved.get("shikigami"):
+                        shikigami_ids[saved["name"]] = new_id
                     first_card = first_card or path.stem
                     card_count += 1
 

@@ -409,7 +409,8 @@ def create_app(assets_dir: Path, static_dir: Path | None = None,
 
     @app.get("/api/backup/library")
     def backup_library():
-        backup, missing = export_library_backup(library_dir, load_layouts(Path(assets_dir)))
+        with write_lock:
+            backup, missing = export_library_backup(library_dir, load_layouts(Path(assets_dir)))
         return JSONResponse(backup, headers={
             "Content-Disposition": 'attachment; filename="bwpdiy-library.json"',
             "X-BWPDIY-Missing-Images": str(missing),

@@ -95,8 +95,32 @@ const BWPDiyLibrary = (() => {
     return data;
   }
 
+  function checkedLayouts(layouts) {
+    if (!layouts || typeof layouts !== "object" || Array.isArray(layouts) || !Object.keys(layouts).length) {
+      throw new Error("布局尚未加载或为空");
+    }
+    function walk(value) {
+      if (typeof value === "number" && (!Number.isFinite(value) || Math.abs(value) > 8192)) {
+        throw new Error("布局数值无效");
+      }
+      if (Array.isArray(value)) value.forEach(walk);
+      else if (value && typeof value === "object") Object.values(value).forEach(walk);
+    }
+    walk(layouts);
+    return copy(layouts);
+  }
+
+  function decodeLayouts(wrapper) {
+    if (wrapper === null || wrapper === undefined) return null;
+    if (typeof wrapper !== "object" || Array.isArray(wrapper) || wrapper.schema !== 1) {
+      throw new Error("卡库布局记录无效");
+    }
+    return {schema: 1, layouts: checkedLayouts(wrapper.layouts)};
+  }
+
   function makeLibraryBackup(works, layouts) {
     if (!Array.isArray(works) || !works.length || works.length > MAX_WORKS) throw new Error("作品数量无效");
+    const savedLayouts = checkedLayouts(layouts);
     const projects = [], mechanisms = [], images = [], byName = new Map();
     for (let index = 0; index < works.length; index += 1) {
       const work = normalizeWork(works[index], false);
@@ -136,7 +160,7 @@ const BWPDiyLibrary = (() => {
       }
     }
     return {format: "bwpdiy-library", schema: 3, saved_at: new Date().toISOString(),
-      projects, mechanisms, images, layouts: {schema: 1, layouts: copy(layouts || {})}};
+      projects, mechanisms, images, layouts: {schema: 1, layouts: savedLayouts}};
   }
 
   function encodeNativeBackup(source) {
@@ -155,10 +179,7 @@ const BWPDiyLibrary = (() => {
         !Array.isArray(source.mechanisms) || !Array.isArray(source.images)) {
       throw new Error("不是受支持的 BWPDIY 原生卡库备份");
     }
-    if (source.layouts !== null && source.layouts !== undefined &&
-        (typeof source.layouts !== "object" || Array.isArray(source.layouts) || source.layouts.schema !== 1)) {
-      throw new Error("卡库布局记录无效");
-    }
+    const layouts = decodeLayouts(source.layouts);
     let workCount = source.mechanisms.length;
     for (const project of source.projects) {
       if (!project || typeof project !== "object" || !Array.isArray(project.cards)) throw new Error("项目记录无效");
@@ -171,7 +192,7 @@ const BWPDiyLibrary = (() => {
         throw new Error("原生卡图路径无效");
       }
       const project = projectName(record.project);
-      const ext = record.path.slice(record.path.lastIndexOf("."));
+      const ext = record.path.slice(record.path.lastIndexOf(".")).toLowerCase();
       const normalized = normalizeArtwork({name: record.name, path: `artwork${ext}`, bytes: record.bytes}, true);
       images.set(`${project}\0${record.path}`, normalized);
     }
@@ -185,7 +206,8 @@ const BWPDiyLibrary = (() => {
         const first = refs.length && refs[0] && typeof refs[0] === "object" ? refs[0] : {};
         const artwork = copy(first);
         delete artwork.path;
-        const packed = first.path && images.get(`${project}\0${first.path}`) || null;
+        const imagePath = first.path || `${native.id || native.name}.png`;
+        const packed = imagePath && images.get(`${project}\0${imagePath}`) || null;
         const portrait = card.portrait && typeof card.portrait === "object" ? copy(card.portrait) : {};
         const textLayout = card.text_layout;
         delete card.artwork;
@@ -205,7 +227,7 @@ const BWPDiyLibrary = (() => {
           mechanism: copy(mechanism), width: ""}, artwork: null, layouts: null});
     }
     return {schema: 2, current_id: "", works: works.map(work => normalizeWork(work, false)),
-      layouts: source.layouts ? copy(source.layouts) : null, applyLayouts: true};
+      layouts, applyLayouts: true};
   }
 
   function encodeBackup(source) {
@@ -230,15 +252,11 @@ const BWPDiyLibrary = (() => {
     if (source.schema !== 2 || !Array.isArray(source.works) || !source.works.length || source.works.length > MAX_WORKS) {
       throw new Error("不是受支持的 BWPDIY 卡库备份");
     }
-    if (source.layouts !== null && source.layouts !== undefined &&
-        (typeof source.layouts !== "object" || Array.isArray(source.layouts) || source.layouts.schema !== 1)) {
-      throw new Error("卡库布局记录无效");
-    }
     return {
       schema: 2,
       current_id: String(source.current_id || ""),
       works: source.works.map(work => normalizeWork(work, true)),
-      layouts: source.layouts ? copy(source.layouts) : null,
+      layouts: decodeLayouts(source.layouts),
       applyLayouts: true,
     };
   }
@@ -293,8 +311,11 @@ function refreshWorkList() {
 function updateLibraryBusy(busy) {
   libraryBusy = busy;
   document.body.dataset.libraryBusy = String(busy);
+  const layoutReady = typeof defaultLayouts !== "undefined" && defaultLayouts && globalLayouts &&
+    Object.keys(globalLayouts).length;
   for (const id of ["new-card-work", "new-mechanism-work", "delete-work", "project-name", "import-draft", "export-library"]) {
-    document.getElementById(id).disabled = busy || !libraryAvailable && id !== "export-library";
+    document.getElementById(id).disabled = busy || !libraryAvailable && id !== "export-library" ||
+      id === "export-library" && !layoutReady;
   }
   document.querySelectorAll(".work-item").forEach(button => { button.disabled = busy; });
 }
@@ -435,6 +456,10 @@ function exportCurrentWork() {
 
 async function exportFullLibrary() {
   if (libraryBusy) return;
+  if (!defaultLayouts || !globalLayouts || !Object.keys(globalLayouts).length) {
+    draftStatus.textContent = "布局尚未加载完成，请稍后再导出完整卡库";
+    return;
+  }
   updateLibraryBusy(true);
   try {
     await saveDraftNow();
@@ -447,6 +472,20 @@ async function exportFullLibrary() {
     draftStatus.textContent = `导出卡库失败：${error.message}`;
     log(draftStatus.textContent, true);
   } finally { updateLibraryBusy(false); }
+}
+
+async function rollbackImportedWorks(entries, layoutSnapshot) {
+  for (const entry of entries) await draftStore.deleteWork(entry.id);
+  libraryIndex = await draftStore.listWorks();
+  if (layoutSnapshot) {
+    globalLayouts = layoutSnapshot.global;
+    restoredLayouts = layoutSnapshot.restored;
+    if (defaultLayouts) {
+      buildLayoutTypes();
+      selectLayoutType(layoutType);
+      await saveLayoutNow();
+    }
+  }
 }
 
 async function importBackupFile(file) {
@@ -465,15 +504,23 @@ async function importBackupFile(file) {
       entries.push({id, draft, meta: workMeta(draft)});
     }
     const selected = entries[0].id;
+    const layoutSnapshot = decoded.applyLayouts && decoded.layouts ?
+      {global: deepCopy(globalLayouts), restored: deepCopy(restoredLayouts)} : null;
     libraryIndex = await draftStore.importWorks(entries, selected);
-    if (decoded.applyLayouts && decoded.layouts) {
-      restoredLayouts = decoded.layouts.layouts;
-      if (defaultLayouts) {
-        globalLayouts = restoredLayouts;
-        buildLayoutTypes();
-        selectLayoutType(layoutType);
-        await saveLayoutNow();
+    try {
+      if (decoded.applyLayouts && decoded.layouts) {
+        restoredLayouts = decoded.layouts.layouts;
+        if (defaultLayouts) {
+          globalLayouts = restoredLayouts;
+          buildLayoutTypes();
+          selectLayoutType(layoutType);
+          await saveLayoutNow();
+        }
       }
+    } catch (error) {
+      try { await rollbackImportedWorks(entries, layoutSnapshot); }
+      catch (rollbackError) { log(`导入回滚失败：${rollbackError.message}`, true); }
+      throw error;
     }
     await activateWork(selected, entries[0].draft);
     draftStatus.textContent = `已导入 ${entries.length} 部作品；原有作品未删除`;

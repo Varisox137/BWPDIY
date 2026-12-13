@@ -62,6 +62,7 @@ async function initializeLayouts(defaults) {
   buildLayoutTypes();
   selectLayoutType(layoutType);
   document.body.dataset.layoutReady = "true";
+  updateLibraryBusy(false);
 }
 
 function materializeCardLayout(layouts, type, variant) {

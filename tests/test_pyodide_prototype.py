@@ -227,7 +227,7 @@ const blank = library.blankDraft({tab: 'card', card: {name: '旧卡'}}, 'mechani
 equal(blank.state.tab, 'mechanism', '新机制标签');
 equal(blank.state.card.name, '旧卡', '空白表单模板不被深拷贝修改');
 equal(blank.artwork, null, '新作品不带旧卡图');
-const source = {schema: 2, current_id: 'old', layouts: {schema: 1, layouts: {}}, works: [{
+const source = {schema: 2, current_id: 'old', layouts: {schema: 1, layouts: {机制: {font_size: 20}}}, works: [{
   schema: 1, id: 'old', project: '项目', saved_at: '2026-11-26T00:00:00Z',
   state: {tab: 'card', card: {name: '测试'}},
   artwork: {name: 'a.png', path: 'artwork.png', bytes: new Uint8Array([1, 2, 3]).buffer},
@@ -958,3 +958,74 @@ def test_runtime_chunks_reassemble_exact_archive():
     for index in (-1, manifest["chunks"]):
         with pytest.raises(ValueError):
             runtime_chunk(index)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node 不可用")
+def test_online_native_library_image_and_layout_boundaries():
+    script = r"""
+const lib = require(process.argv[1]);
+const assert = require('node:assert');
+const image = {project: '项目', path: '105101.png', name: 'x.png', bytes: 'AQID'};
+const native = {format: 'bwpdiy-library', schema: 3, projects: [{name: '项目', id: '', release_date: '',
+  cards: [{type: '式神', name: '隐式', id: '105101', power: 3, health: 4}]}],
+  mechanisms: [], images: [image], layouts: null};
+const implicit = lib.decodeBackup(native);
+assert(implicit.works[0].artwork, '隐式 <id>.png 应恢复');
+assert.strictEqual(implicit.works[0].artwork.path, 'artwork.png');
+const upper = JSON.parse(JSON.stringify(native));
+upper.projects[0].cards[0].artwork = {images: [{path: '105101.PNG', offset_x: 2}]};
+upper.images[0].path = '105101.PNG';
+const uppercase = lib.decodeBackup(upper);
+assert.strictEqual(uppercase.works[0].artwork.path, 'artwork.png', '扩展名统一小写');
+assert.strictEqual(uppercase.works[0].state.artwork.offset_x, 2);
+for (const layouts of [{schema: 1}, {schema: 1, layouts: null}, {schema: 1, layouts: []},
+                       {schema: 1, layouts: {}}, {schema: 1, layouts: {机制: {font_size: 9000}}}]) {
+  const invalid = {...native, layouts};
+  assert.throws(() => lib.decodeBackup(invalid), /布局/, JSON.stringify(layouts));
+}
+assert.throws(() => lib.decodeBackup({schema: 2, works: [{schema: 1, state: {tab: 'card'}, artwork: null}],
+  layouts: {schema: 1, layouts: {}}}), /布局/, '旧整库也先校验布局');
+const work = {schema: 1, project: '项目', state: {tab: 'card', card: {name: '卡'}}, artwork: null};
+assert.throws(() => lib.makeLibraryBackup([work], null), /布局/, '布局未就绪不得导出');
+"""
+    result = subprocess.run(
+        [shutil.which("node"), "-e", script, str(PROTOTYPE_DIR / "library.js")],
+        capture_output=True, text=True, encoding="utf-8", timeout=10)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node 不可用")
+def test_online_import_layout_failure_rolls_back_new_works():
+    script = r"""
+const fs = require('fs');
+const vm = require('vm');
+const assert = require('node:assert');
+const source = fs.readFileSync(process.argv[1], 'utf8');
+const start = source.indexOf('async function rollbackImportedWorks');
+const end = source.indexOf('\nasync function importBackupFile', start);
+const calls = [];
+const context = {
+  entries: [{id: 'new-1'}, {id: 'new-2'}],
+  layoutSnapshot: {global: {机制: {font_size: 20}}, restored: {机制: {font_size: 20}}},
+  defaultLayouts: {机制: {}}, layoutType: '机制', globalLayouts: null, restoredLayouts: null,
+  draftStore: {
+    deleteWork: async id => calls.push(['delete', id]),
+    listWorks: async () => ({works: []}),
+  },
+  buildLayoutTypes: () => calls.push(['build']),
+  selectLayoutType: type => calls.push(['select', type]),
+  saveLayoutNow: async () => calls.push(['save']),
+};
+vm.createContext(context);
+vm.runInContext(source.slice(start, end) + '\nthis.rollback = rollbackImportedWorks;', context);
+(async () => {
+  await context.rollback(context.entries, context.layoutSnapshot);
+  assert.deepStrictEqual(calls, [['delete', 'new-1'], ['delete', 'new-2'], ['build'], ['select', '机制'], ['save']]);
+  assert.strictEqual(context.globalLayouts.机制.font_size, 20);
+  assert.strictEqual(context.restoredLayouts.机制.font_size, 20);
+})().catch(error => { console.error(error); process.exit(1); });
+"""
+    result = subprocess.run(
+        [shutil.which("node"), "-e", script, str(PROTOTYPE_DIR / "library.js")],
+        capture_output=True, text=True, encoding="utf-8", timeout=10)
+    assert result.returncode == 0, result.stderr

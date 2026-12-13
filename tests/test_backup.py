@@ -2,6 +2,7 @@
 
 import base64
 import json
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from io import BytesIO
 from pathlib import Path
@@ -110,7 +111,7 @@ def test_export_rejects_unreadable_card(source_library: Path):
     path = source_library / "测试项目" / "cards" / "broken.yaml"
     path.write_text("not: [valid", encoding="utf-8")
     with pytest.raises(StoreError, match="卡牌文件不是合法的 yaml"):
-        export_library_backup(source_library, {})
+        export_library_backup(source_library, {"机制": {"font_size": 20}})
 
 
 def test_native_roundtrip_and_repeat_import_do_not_overwrite(source_library: Path, tmp_path: Path):
@@ -176,7 +177,7 @@ def test_schema1_mechanism_creates_empty_project(source_library: Path, tmp_path:
 
 @pytest.mark.parametrize("mutation", ["schema", "base64", "image", "path"])
 def test_invalid_backup_is_rejected_without_writes(source_library: Path, tmp_path: Path, mutation: str):
-    backup, _ = export_library_backup(source_library, {})
+    backup, _ = export_library_backup(source_library, {"机制": {"font_size": 20}})
     if mutation == "schema":
         backup["schema"] = 99
     elif mutation == "base64":
@@ -224,7 +225,7 @@ def test_export_does_not_follow_image_symlink(source_library: Path, tmp_path: Pa
         image.symlink_to(external)
     except OSError as exc:
         pytest.skip(f"当前环境不能创建符号链接：{exc}")
-    backup, missing = export_library_backup(source_library, {})
+    backup, missing = export_library_backup(source_library, {"机制": {"font_size": 20}})
     assert missing == 3
     assert backup["images"] == []
 
@@ -290,3 +291,151 @@ def test_backup_api_invalid_layout_rolls_back_import(client):
     response = client.post("/api/backup/import?apply_layout=1", json=full)
     assert response.status_code == 422
     assert client.get("/api/projects").json() == before
+
+
+def _single_mechanism_backup(name="foo", project="foo", text="NEW"):
+    return {"format": "bwpdiy-library", "schema": 3,
+            "projects": [{"name": project, "id": "", "release_date": "", "cards": []}],
+            "mechanisms": [{"name": name, "frame": "skill", "text": text,
+                            "global": True, "version_date": "20261201"}],
+            "images": [], "layouts": None}
+
+
+def test_import_casefold_conflicts_preserve_existing_project_and_mechanism(tmp_path: Path):
+    target = tmp_path / "target"
+    create_project(target, "Foo")
+    save_mechanism(target, "Foo", {"name": "Foo", "frame": "skill", "text": "OLD",
+                                   "global": True, "version_date": "20261201"})
+    old_bytes = (target / "mechanisms" / "Foo.yaml").read_bytes()
+
+    result = import_library_backup(target, _single_mechanism_backup())
+    assert result["renamed_projects"] == 1 and result["renamed_mechanisms"] == 1
+    assert (target / "mechanisms" / "Foo.yaml").read_bytes() == old_bytes
+    assert load_mechanism(target, "Foo")["text"] == "OLD"
+    assert load_mechanism(target, result["selection"]["mechanism"])["text"] == "NEW"
+    assert set(list_projects(target)) == {"Foo", "foo 2"}
+
+
+@pytest.mark.parametrize("contents", ["not: [valid", "name: Bar\nframe: skill\nglobal: true\n"])
+def test_import_mechanism_filename_conflicts_preserve_unreadable_or_mismatched_file(
+        tmp_path: Path, contents: str):
+    target = tmp_path / "target"
+    mechanisms = target / "mechanisms"
+    mechanisms.mkdir(parents=True)
+    path = mechanisms / "Foo.yaml"
+    path.write_text(contents, encoding="utf-8")
+    old_bytes = path.read_bytes()
+
+    result = import_library_backup(target, _single_mechanism_backup(name="Foo", project="项目"))
+    assert result["renamed_mechanisms"] == 1
+    assert path.read_bytes() == old_bytes
+    assert load_mechanism(target, result["selection"]["mechanism"])["text"] == "NEW"
+
+
+def test_import_shorthand_id_collision_is_reassigned(tmp_path: Path):
+    main = {"type": "式神", "name": "主", "id": "105101", "faction": "红莲",
+            "power": 3, "health": 4, "version_date": "20261201"}
+    full = {"type": "战斗", "name": "全ID", "id": "10510101", "shikigami": "主",
+            "level": 1, "rarity": "R", "power+": 0, "shield+": 0, "version_date": "20261201"}
+    short = {**full, "name": "简写ID", "id": "01"}
+    backup = {"format": "bwpdiy-library", "schema": 3,
+              "projects": [{"name": "项目", "id": "051", "release_date": "",
+                            "cards": [main, full, short]}],
+              "mechanisms": [], "images": [], "layouts": None}
+    result = import_library_backup(tmp_path / "target", backup)
+    assert result["reassigned_ids"] == 1
+    cards = list_cards(tmp_path / "target", "项目")["cards"]
+    ids = {entry["name"]: entry["id"] for entry in cards}
+    assert ids["全ID"] == "10510101"
+    assert ids["简写ID"] != "10510101" and len(ids["简写ID"]) == 8
+
+
+def test_reassigned_card_keeps_implicit_artwork_path(source_library: Path, tmp_path: Path):
+    source = tmp_path / "implicit-source"
+    create_project(source, "项目", "051")
+    card = {"type": "式神", "name": "隐式图", "id": "105101", "faction": "红莲",
+            "power": 3, "health": 4, "version_date": "20261201"}
+    save_card(source, "项目", "105101", card)
+    (source / "项目" / "images" / "105101.png").write_bytes(_png_bytes())
+    backup, _ = export_library_backup(source, {"机制": {"font_size": 20}})
+
+    target = tmp_path / "target"
+    create_project(target, "已有", "052")
+    save_card(target, "已有", "105101", {**card, "name": "占用"})
+    result = import_library_backup(target, backup)
+    restored = load_card(target, "项目", result["selection"]["stem"])
+    assert restored["id"] != "105101"
+    assert restored["artwork"]["images"][0]["path"] == "105101.png"
+    assert (target / "项目" / "images" / "105101.png").read_bytes() == _png_bytes()
+
+
+def test_schema1_native_artwork_is_rebuilt_from_ui_state(source_library: Path, tmp_path: Path):
+    work, _ = export_card_work(source_library, "测试项目", _latest_card(source_library))
+    work["state"]["card"]["artwork"] = {"images": [{"path": "../evil.png"}]}
+    work["state"]["artwork"] = {}
+    work["artwork"] = None
+    result = import_library_backup(tmp_path / "target", work)
+    restored = load_card(tmp_path / "target", "测试项目", result["selection"]["stem"])
+    assert "artwork" not in restored
+    assert not (tmp_path / "target" / "evil.png").exists()
+
+
+def test_create_project_failure_is_rolled_back(source_library: Path, tmp_path: Path, monkeypatch):
+    backup, _ = export_library_backup(source_library, {"机制": {"font_size": 20}})
+    import bwpdiy.store.backup as backup_module
+    real_create = backup_module.create_project
+
+    def fail_after_create(*args, **kwargs):
+        real_create(*args, **kwargs)
+        raise StoreError("模拟建项失败")
+
+    monkeypatch.setattr(backup_module, "create_project", fail_after_create)
+    with pytest.raises(StoreError, match="模拟建项失败"):
+        import_library_backup(tmp_path / "target", backup)
+    assert list_projects(tmp_path / "target") == []
+
+
+def test_export_rejects_project_directory_symlink(tmp_path: Path):
+    library = tmp_path / "library"
+    external = tmp_path / "external" / "项目"
+    (external / "images").mkdir(parents=True)
+    (external / "images" / "105101.png").write_bytes(_png_bytes())
+    library.mkdir()
+    try:
+        (library / "项目").symlink_to(external, target_is_directory=True)
+    except OSError as exc:
+        pytest.skip(f"当前环境不能创建符号链接：{exc}")
+    with pytest.raises(StoreError, match="项目目录"):
+        export_library_backup(library, {"机制": {"font_size": 20}})
+
+
+def test_export_rejects_empty_layouts(source_library: Path):
+    with pytest.raises(StoreError, match="布局为空"):
+        export_library_backup(source_library, {})
+
+
+def test_library_export_shares_write_snapshot_lock(client, monkeypatch):
+    import threading
+    import time
+    import bwpdiy.web.app as web_app
+
+    entered = threading.Event()
+    release = threading.Event()
+    real_export = web_app.export_library_backup
+
+    def slow_export(*args, **kwargs):
+        entered.set()
+        assert release.wait(3)
+        return real_export(*args, **kwargs)
+
+    monkeypatch.setattr(web_app, "export_library_backup", slow_export)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        exported = pool.submit(client.get, "/api/backup/library")
+        assert entered.wait(1)
+        written = pool.submit(client.post, "/api/projects", json={"name": "并发项目"})
+        time.sleep(0.1)
+        blocked = not written.done()
+        release.set()
+        assert exported.result(3).status_code == 200
+        assert written.result(3).status_code == 200
+    assert blocked, "整库导出期间，另一个写请求不应读到跨文件中间状态"

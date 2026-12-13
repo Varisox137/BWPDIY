@@ -1006,21 +1006,23 @@ const end = source.indexOf('\nasync function importBackupFile', start);
 const calls = [];
 const context = {
   entries: [{id: 'new-1'}, {id: 'new-2'}],
-  layoutSnapshot: {global: {机制: {font_size: 20}}, restored: {机制: {font_size: 20}}},
+  layoutSnapshot: {global: {机制: {font_size: 20}}, restored: {机制: {font_size: 20}},
+    persisted: {schema: 1, layouts: {机制: {font_size: 20}}}},
   defaultLayouts: {机制: {}}, layoutType: '机制', globalLayouts: null, restoredLayouts: null,
+  deepCopy: value => JSON.parse(JSON.stringify(value)),
   draftStore: {
     deleteWork: async id => calls.push(['delete', id]),
     listWorks: async () => ({works: []}),
+    saveLayout: async () => calls.push(['saveLayout', 20]),
   },
   buildLayoutTypes: () => calls.push(['build']),
   selectLayoutType: type => calls.push(['select', type]),
-  saveLayoutNow: async () => calls.push(['save']),
 };
 vm.createContext(context);
 vm.runInContext(source.slice(start, end) + '\nthis.rollback = rollbackImportedWorks;', context);
 (async () => {
   await context.rollback(context.entries, context.layoutSnapshot);
-  assert.deepStrictEqual(calls, [['delete', 'new-1'], ['delete', 'new-2'], ['build'], ['select', '机制'], ['save']]);
+  assert.deepStrictEqual(calls, [['delete', 'new-1'], ['delete', 'new-2'], ['build'], ['select', '机制'], ['saveLayout', 20]]);
   assert.strictEqual(context.globalLayouts.机制.font_size, 20);
   assert.strictEqual(context.restoredLayouts.机制.font_size, 20);
 })().catch(error => { console.error(error); process.exit(1); });
@@ -1061,9 +1063,12 @@ function context(saveRejects) {
     updateStorageStatus: () => {},
     draftStore: {
       importWorks: async () => ({works: []}), deleteWork: async id => calls.push(['delete', id]),
-      listWorks: async () => ({works: []}), saveLayout: async value => {
-        calls.push(['saveLayout', value.layouts.机制.font_size]);
-        if (saveRejects) throw new Error('quota');
+      listWorks: async () => ({works: []}),
+      loadLayout: async () => ({schema: 1, layouts: {机制: {font_size: 12}}}),
+      clearLayout: async () => calls.push(['clearLayout']),
+      saveLayout: async value => {
+        calls.push(['saveLayout', value.layouts && value.layouts.机制.font_size]);
+        if (saveRejects) { saveRejects = false; throw new Error('quota'); }
       },
     },
     document: {getElementById: () => ({textContent: ''})},
@@ -1080,9 +1085,12 @@ function context(saveRejects) {
   assert.strictEqual(ready.globalLayouts.机制.font_size, 20);
   const failed = context(true);
   failed.defaultLayouts = {};
+  failed.globalLayouts = null;
   await failed.importBackupFile({size: 10, text: async () => '{}'});
   assert(failed.calls.some(call => call[0] === 'delete' && call[1] === 'new-1'), '保存失败回滚新作品');
   assert(!failed.calls.some(call => call[0] === 'activate'), '失败不得显示成功并切换作品');
+  assert.strictEqual(failed.calls.filter(call => call[0] === 'saveLayout').at(-1)[1], 12,
+    '回滚恢复持久化旧布局而不是内存 null');
 })().catch(error => { console.error(error); process.exit(1); });
 """
     result = subprocess.run(

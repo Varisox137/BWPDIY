@@ -5283,7 +5283,7 @@ def test_desktop_backup_controls_export_and_import(tmp_path):
 const assert = require('node:assert');
 let tutorialMode = false, curProject = '项目', curCard = '卡', curMech = null;
 let formData = {{name: '未保存名称'}}, mechForm = null;
-let pendingStorageWrites = 0, contentRev = 0, projectContentRev = 0;
+let pendingStorageWrites = 0, contentRev = 0, projectContentRev = 0, layoutRevision = 0;
 let dirty = true, singleDirty = false, cardLayoutMode = null;
 const calls = [], statuses = [], refreshes = [];
 function storageBusy() {{ return false; }}
@@ -5303,7 +5303,8 @@ let mutateOnImport = false;
 const fetch = async (url, options = {{}}) => {{
   calls.push(['fetch', url, options]);
   if (url === '/api/backup/import?apply_layout=1') {{
-    if (mutateOnImport) contentRev++;
+    if (mutateOnImport === 'layout') layoutRevision++;
+    else if (mutateOnImport) contentRev++;
     return {{ok: true, json: async () => ({{projects: 1, cards: 2, mechanisms: 1,
       renamed_projects: 1, reassigned_ids: 2, renamed_mechanisms: 1, dropped_mech_shikigami: 0,
       selection: {{project: '项目 2', stem: '新卡', mechanism: '新机制'}}}})}};
@@ -5334,6 +5335,10 @@ const fetch = async (url, options = {{}}) => {{
   await importDesktopBackupFile(file);
   assert.deepStrictEqual(refreshes, [['layouts']], '编辑变化仍刷新布局但不切换表单');
   assert.strictEqual(curCard, '卡');
+  assert.strictEqual(pendingStorageWrites, 0);
+  refreshes.length = 0; dirty = true; mutateOnImport = 'layout';
+  await importDesktopBackupFile(file);
+  assert.deepStrictEqual(refreshes, [], '原本 dirty 也不能覆盖导入期间的新布局编辑');
   assert.strictEqual(pendingStorageWrites, 0);
   console.log('OK');
 }})().catch(error => {{ console.error(error); process.exit(1); }});
@@ -5397,3 +5402,22 @@ def test_backup_keyboard_input_lock_contract():
     core = (EDITOR_HTML.parent / "editor-core.js").read_text(encoding="utf-8")
     assert "addEventListener('beforeinput'" in core
     assert "pendingStorageWrites" in core
+
+
+@pytest.mark.skipif(NODE is None, reason="node 不可用")
+def test_layout_revision_tracks_dirty_even_when_flag_stays_true(tmp_path):
+    source = (EDITOR_HTML.parent / "editor-layout.js").read_text(encoding="utf-8")
+    mark = _extract_js(source, "function markDirty()")
+    driver = f"""
+const assert = require('node:assert');
+let cardLayoutMode = null, dirty = true, singleDirty = false, layoutRevision = 0;
+{mark}
+markDirty();
+assert.strictEqual(layoutRevision, 1);
+cardLayoutMode = '卡';
+markDirty();
+assert.strictEqual(layoutRevision, 2);
+assert.strictEqual(singleDirty, true);
+console.log('OK');
+"""
+    _run_node(tmp_path, driver)

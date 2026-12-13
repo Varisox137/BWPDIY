@@ -38,11 +38,12 @@ async function refreshLayoutsAfterBackupImport() {
 }
 
 function backupEditContext() {
-  return {contentRev, projectContentRev, curProject, curCard, curMech, dirty, singleDirty};
+  return {contentRev, projectContentRev, layoutRevision, curProject, curCard, curMech, dirty, singleDirty};
 }
 
 function backupContextChanged(context) {
   return contentRev !== context.contentRev || projectContentRev !== context.projectContentRev ||
+    layoutRevision !== context.layoutRevision ||
     curProject !== context.curProject || curCard !== context.curCard || curMech !== context.curMech ||
     dirty !== context.dirty || singleDirty !== context.singleDirty;
 }
@@ -134,7 +135,8 @@ async function importDesktopBackupFile(file) {
     const result = await response.json();
     const contextChanged = backupContextChanged(context);
     let layoutWarning = '';
-    if (hasLayout && dirty === context.dirty && singleDirty === context.singleDirty) {
+    if (hasLayout && layoutRevision === context.layoutRevision &&
+        dirty === context.dirty && singleDirty === context.singleDirty) {
       try { await refreshLayoutsAfterBackupImport(); }
       catch (error) { layoutWarning = `布局已写入，但界面刷新失败：${error.message}`; }
     } else if (hasLayout && contextChanged) {

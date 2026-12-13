@@ -484,7 +484,8 @@ async function rollbackImportedWorks(entries, layoutSnapshot) {
       buildLayoutTypes();
       selectLayoutType(layoutType);
     }
-    if (!await saveLayoutNow()) throw new Error("原布局恢复失败");
+    if (layoutSnapshot.persisted) await draftStore.saveLayout(deepCopy(layoutSnapshot.persisted));
+    else await draftStore.clearLayout();
   }
 }
 
@@ -504,8 +505,10 @@ async function importBackupFile(file) {
       entries.push({id, draft, meta: workMeta(draft)});
     }
     const selected = entries[0].id;
+    const persistedLayout = decoded.applyLayouts && decoded.layouts ? await draftStore.loadLayout() : null;
     const layoutSnapshot = decoded.applyLayouts && decoded.layouts ?
-      {global: deepCopy(globalLayouts), restored: deepCopy(restoredLayouts)} : null;
+      {global: deepCopy(globalLayouts), restored: deepCopy(restoredLayouts),
+        persisted: persistedLayout ? deepCopy(persistedLayout) : null} : null;
     libraryIndex = await draftStore.importWorks(entries, selected);
     try {
       if (decoded.applyLayouts && decoded.layouts) {

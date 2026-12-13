@@ -60,6 +60,7 @@ document.querySelectorAll('#l-frame-variants .fv').forEach(b => b.onclick = asyn
 });
 let sel = null;              // {kind:'element'|'region', name}
 let dirty = false;
+let layoutRevision = 0;  // 布局编辑修订号：dirty 保持不变时也能识别导入期间的新修改
 let layoutSnapshot = null;   // 本轮布局编辑前的已保存快照（「还原」基准；dirty 时不再覆写）
 // ---- 单卡布局模式：从卡牌库「调整单卡元素布局」进入，编辑当前卡的 layout 覆盖段 ----
 // 工作副本 singleLayout = 该卡类型全局布局 深合并 卡面 layout 段；保存时剔同写稀疏覆盖
@@ -146,7 +147,10 @@ function layoutRegions() {
   if (fieldLayoutMode) return {};
   return entityLayoutMode ? {art_window: layout.art_window} : (layout.text_regions || {});
 }
-function markDirty() { if (cardLayoutMode) singleDirty = true; else dirty = true; }
+function markDirty() {
+  layoutRevision++;
+  if (cardLayoutMode) singleDirty = true; else dirty = true;
+}
 // 快照记录：仅在无未保存修改时覆写，保证快照恒为本轮编辑前的已保存状态
 function captureLayoutSnapshot() {
   if (layouts && !dirty) layoutSnapshot = deepCopy(layouts);

@@ -7,8 +7,10 @@ from io import BytesIO
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 from PIL import Image
 
+from bwpdiy.web.app import create_app
 from bwpdiy.store import (
     create_project,
     list_cards,
@@ -225,3 +227,66 @@ def test_export_does_not_follow_image_symlink(source_library: Path, tmp_path: Pa
     backup, missing = export_library_backup(source_library, {})
     assert missing == 3
     assert backup["images"] == []
+
+
+@pytest.fixture()
+def client(web_assets_dir, source_library):
+    return TestClient(create_app(web_assets_dir, library_dir=source_library))
+
+
+def test_backup_api_exports_current_unsaved_work_and_library(client):
+    source_library = Path(client.app.state.library_dir)
+    saved = _latest_card(source_library)
+    response = client.post("/api/backup/work", json={
+        "kind": "card", "project": "测试项目", "stem": "105101@20261202",
+        "data": {**saved, "name": "未保存名称"},
+    })
+    assert response.status_code == 200
+    assert response.json()["state"]["card"]["name"] == "未保存名称"
+    assert "attachment" in response.headers["content-disposition"]
+
+    mechanism = load_mechanism(source_library, "测试机制")
+    response = client.post("/api/backup/work", json={
+        "kind": "mechanism", "stem": "测试机制", "data": mechanism,
+    })
+    assert response.status_code == 200
+    assert response.json()["state"]["mechanism"]["name"] == "测试机制"
+
+    full = client.get("/api/backup/library")
+    assert full.status_code == 200 and full.json()["schema"] == 3
+    assert full.headers["x-bwpdiy-missing-images"] == "0"
+    imported = client.post("/api/backup/import?apply_layout=1", content=full.content,
+                           headers={"Content-Type": "application/json"})
+    assert imported.status_code == 200, imported.text
+    assert imported.json()["projects"] == 1
+    assert imported.json()["renamed_projects"] == 1
+    assert "测试项目 2" in client.get("/api/projects").json()
+
+
+def test_backup_api_rejects_invalid_requests_without_writes(client, monkeypatch):
+    before = client.get("/api/projects").json()
+    response = client.post("/api/backup/import", content=b"not json",
+                           headers={"Content-Type": "application/json"})
+    assert response.status_code == 422
+    response = client.post("/api/backup/import", json={"schema": 99})
+    assert response.status_code == 422
+    response = client.post("/api/backup/work", json={
+        "kind": "card", "project": "测试项目", "stem": "不存在", "data": {}})
+    assert response.status_code == 404
+    assert client.get("/api/projects").json() == before
+
+    import bwpdiy.web.app as web_app
+    monkeypatch.setattr(web_app, "MAX_BACKUP_BYTES", 10)
+    response = client.post("/api/backup/import", content=b"01234567890",
+                           headers={"Content-Type": "application/json"})
+    assert response.status_code == 413
+    assert client.get("/api/projects").json() == before
+
+
+def test_backup_api_invalid_layout_rolls_back_import(client):
+    full = client.get("/api/backup/library").json()
+    full["layouts"] = {"schema": 1, "layouts": {"对局式神": {"version": 1}}}
+    before = client.get("/api/projects").json()
+    response = client.post("/api/backup/import?apply_layout=1", json=full)
+    assert response.status_code == 422
+    assert client.get("/api/projects").json() == before

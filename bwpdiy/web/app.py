@@ -58,10 +58,13 @@ from bwpdiy.store import (
 )
 from bwpdiy.store.projects import _expand_shorthand_id, artwork_file_in_use, atomic_write_bytes
 from bwpdiy.store.schema import layout_numbers_valid
+from bwpdiy.store.backup import (
+    export_card_work, export_library_backup, export_mechanism_work, import_library_backup)
 from bwpdiy.web.sample_cards import SAMPLE_CARDS
 
 _STATIC = Path(__file__).parent / "static"
 _SAMPLE_ART = Path(__file__).parent / "sample_art.png"  # 缺图占位（与样卡机制一致）
+MAX_BACKUP_BYTES = 200 * 1024 * 1024
 
 # 空闲统计排除的被动轮询路径（前端自动请求：更新检查每 1min、下载中进度每 1s，不算用户操作）
 _IDLE_EXCLUDE_PATHS = {"/api/update/check", "/api/update/progress"}
@@ -71,6 +74,59 @@ def _png_response(img: Image.Image, headers: dict | None = None) -> Response:
     buf = BytesIO()
     img.save(buf, "PNG")
     return Response(buf.getvalue(), media_type="image/png", headers=headers)
+
+
+def _validate_layout_payload(request) -> None:
+    if not isinstance(request, dict) or not request:
+        raise HTTPException(422, "布局为空：拒绝覆盖现有配置")
+    if not layout_numbers_valid(request):
+        raise HTTPException(422, "布局数值必须是有限且绝对值不超过 8192 的数字")
+    for card_type, type_layout in request.items():
+        if card_type in ("对局式神", "幻境小图", "机制"):
+            if not isinstance(type_layout, dict):
+                raise HTTPException(422, f"布局形状非法: 「{card_type}」段必须是对象")
+            if card_type == "对局式神":
+                if not isinstance(type_layout.get("elements"), dict):
+                    raise HTTPException(422, "布局形状非法: 「对局式神」段必须含 elements 对象")
+                if type(type_layout.get("version")) is not int or type_layout["version"] != 2:
+                    raise HTTPException(422, "布局数值非法: 「对局式神」version 必须为 2")
+                try:
+                    validate_entity_layout(type_layout)
+                except ValueError as e:
+                    raise HTTPException(422, f"布局数值非法: {e}") from e
+            elif card_type == "幻境小图":
+                elements = type_layout.get("elements")
+                if (not isinstance(elements, dict)
+                        or any(not isinstance(elements.get(name), dict)
+                               for name in ("duo_frame", "durability"))):
+                    raise HTTPException(422, "布局形状非法: 「幻境小图」段必须含 duo_frame/durability 对象")
+            continue
+        if (not isinstance(type_layout, dict)
+                or "elements" not in type_layout or "text_regions" not in type_layout):
+            raise HTTPException(422, f"布局形状非法: 类型 {card_type} 必须是含 elements/text_regions 键的对象")
+        variants = type_layout.get("frame_variants", {})
+        if not isinstance(variants, dict):
+            raise HTTPException(422, f"布局形状非法: {card_type}.frame_variants 必须是对象")
+        for variant, variant_layout in variants.items():
+            if card_type not in FRAME_LAYOUT_TYPES or variant not in FRAME_LAYOUT_VARIANTS:
+                raise HTTPException(422, f"布局框品非法: {card_type}/{variant}")
+            if not isinstance(variant_layout, dict):
+                raise HTTPException(422, f"布局形状非法: {card_type}/{variant} 必须是对象")
+            for section in ("elements", "text_regions"):
+                if section in variant_layout and not isinstance(variant_layout[section], dict):
+                    raise HTTPException(422, f"布局形状非法: {card_type}/{variant}.{section} 必须是对象")
+
+
+def _write_layout(path: Path, request: dict) -> None:
+    data = json.dumps(request, ensure_ascii=False, indent=2)
+    try:
+        if path.is_file():
+            shutil.copy2(path, path.with_name(path.name + ".bak"))
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(data, encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError as e:
+        raise HTTPException(422, f"布局写盘失败: {e}") from e
 
 
 def create_app(assets_dir: Path, static_dir: Path | None = None,
@@ -162,61 +218,8 @@ def create_app(assets_dir: Path, static_dir: Path | None = None,
 
     @app.put("/api/layout")
     async def put_layout(request: dict):
-        # 最小形状校验：非空 dict，每个卡牌类型值须与 load_layouts 产物同构；
-        # 不强制六类型齐全（部分保存、缺省回退默认是特性）；
-        # 「机制」段为扁平参数映射；两个独立段均无 text_regions
-        if not request:
-            raise HTTPException(422, "布局为空：拒绝覆盖现有配置")
-        if not layout_numbers_valid(request):
-            raise HTTPException(422, "布局数值必须是有限且绝对值不超过 8192 的数字")
-        for card_type, type_layout in request.items():
-            if card_type in ("对局式神", "幻境小图", "机制"):
-                if not isinstance(type_layout, dict):
-                    raise HTTPException(422, f"布局形状非法: 「{card_type}」段必须是对象")
-                if card_type == "对局式神":
-                    if not isinstance(type_layout.get("elements"), dict):
-                        raise HTTPException(422, "布局形状非法: 「对局式神」段必须含 elements 对象")
-                    if type(type_layout.get("version")) is not int or type_layout["version"] != 2:
-                        raise HTTPException(422, "布局数值非法: 「对局式神」version 必须为 2")
-                    try:
-                        validate_entity_layout(type_layout)
-                    except ValueError as e:
-                        raise HTTPException(422, f"布局数值非法: {e}") from e
-                elif card_type == "幻境小图":
-                    elements = type_layout.get("elements")
-                    if (not isinstance(elements, dict)
-                            or any(not isinstance(elements.get(name), dict)
-                                   for name in ("duo_frame", "durability"))):
-                        raise HTTPException(
-                            422, "布局形状非法: 「幻境小图」段必须含 duo_frame/durability 对象")
-                continue
-            if (not isinstance(type_layout, dict)
-                    or "elements" not in type_layout
-                    or "text_regions" not in type_layout):
-                raise HTTPException(
-                    422, f"布局形状非法: 类型 {card_type} 必须是含 elements/text_regions 键的对象")
-            variants = type_layout.get("frame_variants", {})
-            if not isinstance(variants, dict):
-                raise HTTPException(422, f"布局形状非法: {card_type}.frame_variants 必须是对象")
-            for variant, variant_layout in variants.items():
-                if card_type not in FRAME_LAYOUT_TYPES or variant not in FRAME_LAYOUT_VARIANTS:
-                    raise HTTPException(422, f"布局框品非法: {card_type}/{variant}")
-                if not isinstance(variant_layout, dict):
-                    raise HTTPException(422, f"布局形状非法: {card_type}/{variant} 必须是对象")
-                for section in ("elements", "text_regions"):
-                    if section in variant_layout and not isinstance(variant_layout[section], dict):
-                        raise HTTPException(
-                            422, f"布局形状非法: {card_type}/{variant}.{section} 必须是对象")
-        path = layout_config_path(assets_dir)
-        data = json.dumps(request, ensure_ascii=False, indent=2)
-        try:
-            if path.is_file():
-                shutil.copy2(path, path.with_name(path.name + ".bak"))
-            tmp = path.with_name(path.name + ".tmp")
-            tmp.write_text(data, encoding="utf-8")
-            os.replace(tmp, path)
-        except OSError as e:
-            raise HTTPException(422, f"布局写盘失败: {e}") from e
+        _validate_layout_payload(request)
+        _write_layout(layout_config_path(assets_dir), request)
         return {"ok": True}
 
     boot_id = int(time.time())  # 本次服务启动标识：前端据此只在启动后自动开一次「最近更新」
@@ -378,6 +381,62 @@ def create_app(assets_dir: Path, static_dir: Path | None = None,
             raise HTTPException(422, f"渲染失败: {e}") from e
         ox, oy = info["crop_origin"]
         return _png_response(img, headers={"X-Crop-Offset": f"{ox},{oy}"})
+
+    # ---------- 作品/卡库备份 ----------
+
+    @app.post("/api/backup/work")
+    def backup_work(request: dict):
+        kind = request.get("kind")
+        data = request.get("data")
+        if not isinstance(data, dict):
+            raise HTTPException(422, "作品数据必须是对象")
+        if kind == "card":
+            project = request.get("project")
+            load_card(library_dir, project, request.get("stem"))
+            work, missing = export_card_work(library_dir, project, data)
+        elif kind == "mechanism":
+            data = copy.deepcopy(data)
+            load_mechanism(library_dir, request.get("stem"))
+            project = request.get("project") or data.get("project") or "默认项目"
+            work = export_mechanism_work(project, data)
+            missing = 0
+        else:
+            raise HTTPException(422, "作品类型必须是 card 或 mechanism")
+        return JSONResponse(work, headers={
+            "Content-Disposition": 'attachment; filename="bwpdiy-work.json"',
+            "X-BWPDIY-Missing-Images": str(missing),
+        })
+
+    @app.get("/api/backup/library")
+    def backup_library():
+        backup, missing = export_library_backup(library_dir, load_layouts(Path(assets_dir)))
+        return JSONResponse(backup, headers={
+            "Content-Disposition": 'attachment; filename="bwpdiy-library.json"',
+            "X-BWPDIY-Missing-Images": str(missing),
+        })
+
+    @app.post("/api/backup/import")
+    async def backup_import(request: Request, apply_layout: int = 0):
+        if apply_layout not in (0, 1):
+            raise HTTPException(422, "apply_layout 只允许 0 或 1")
+        raw = await request.body()
+        if len(raw) > MAX_BACKUP_BYTES:
+            raise HTTPException(413, "备份文件超过 200 MiB")
+        try:
+            source = json.loads(raw)
+        except (json.JSONDecodeError, UnicodeDecodeError, RecursionError) as e:
+            raise HTTPException(422, f"备份 JSON 解析失败: {e}") from e
+        if apply_layout and isinstance(source, dict) and isinstance(source.get("layouts"), dict):
+            layouts = source["layouts"].get("layouts")
+            if isinstance(layouts, dict):
+                _validate_layout_payload(layouts)
+        result = import_library_backup(
+            library_dir, source, layout_path=layout_config_path(Path(assets_dir)),
+            apply_layout=bool(apply_layout))
+        logging.getLogger("bwpdiy.web").info(
+            "卡库导入完成：项目 %d、卡牌版本 %d、机制版本 %d",
+            result["projects"], result["cards"], result["mechanisms"])
+        return result
 
     # ---------- 项目/卡牌 REST ----------
 

@@ -1,6 +1,7 @@
 """作品/卡库备份格式与合并导入测试；全部使用临时 library，不触碰真实创作数据。"""
 
 import base64
+import json
 from copy import deepcopy
 from io import BytesIO
 from pathlib import Path
@@ -21,6 +22,7 @@ from bwpdiy.store.backup import (
     export_card_work,
     export_library_backup,
     export_mechanism_work,
+    import_library_backup,
 )
 from bwpdiy.store.projects import StoreError
 
@@ -107,3 +109,119 @@ def test_export_rejects_unreadable_card(source_library: Path):
     path.write_text("not: [valid", encoding="utf-8")
     with pytest.raises(StoreError, match="卡牌文件不是合法的 yaml"):
         export_library_backup(source_library, {})
+
+
+def test_native_roundtrip_and_repeat_import_do_not_overwrite(source_library: Path, tmp_path: Path):
+    layouts = {"机制": {"font_size": 20}}
+    backup, _ = export_library_backup(source_library, layouts)
+    target = tmp_path / "target"
+    layout_path = tmp_path / "home" / "layout.json"
+
+    first = import_library_backup(target, backup, layout_path=layout_path, apply_layout=True)
+    assert first["projects"] == 1 and first["cards"] == 3 and first["mechanisms"] == 1
+    assert first["renamed_projects"] == 0 and first["reassigned_ids"] == 0
+    selected = first["selection"]
+    restored = load_card(target, selected["project"], selected["stem"])
+    assert restored == _latest_card(source_library)
+    assert json.loads(layout_path.read_text(encoding="utf-8")) == layouts
+    assert (target / "测试项目" / "images" / "shared.png").read_bytes() == _png_bytes()
+    assert load_mechanism(target, "测试机制")["project"] == "测试项目"
+
+    second = import_library_backup(target, backup)
+    assert second["renamed_projects"] == 1
+    assert second["reassigned_ids"] == 2
+    assert second["renamed_mechanisms"] == 1
+    assert list_projects(target) == ["测试项目", "测试项目 2"]
+    assert load_card(target, "测试项目", selected["stem"]) == restored
+    copied = load_card(target, "测试项目 2", second["selection"]["stem"])
+    assert copied["id"] != restored["id"] and copied["name"] == restored["name"]
+    assert copied["artwork"] == restored["artwork"]
+    copied_mech = load_mechanism(target, second["selection"]["mechanism"])
+    assert copied_mech["project"] == "测试项目 2"
+
+
+def test_schema1_and_schema2_online_works_import(source_library: Path, tmp_path: Path):
+    latest = _latest_card(source_library)
+    work, _ = export_card_work(source_library, "测试项目", latest)
+    work["state"]["card"]["auto_layout"] = False
+    work["state"]["card"]["text_font_size"] = 18
+    battle = load_card(source_library, "测试项目", "10510101")
+    other, _ = export_card_work(source_library, "测试项目", battle)
+    source = {"schema": 2, "current_id": "a", "works": [work, other], "layouts": None}
+
+    target = tmp_path / "target"
+    result = import_library_backup(target, source)
+    assert result["projects"] == 1 and result["cards"] == 2
+    groups = list_cards(target, "测试项目")
+    restored_shiki = load_card(target, "测试项目", groups["shikigami"][0]["stem"])
+    restored_battle = load_card(target, "测试项目", groups["cards"][0]["stem"])
+    assert restored_shiki["text_layout"] == "off" and restored_shiki["text_font_size"] == 18
+    first_path = restored_shiki["artwork"]["images"][0]["path"]
+    second_path = restored_battle["artwork"]["images"][0]["path"]
+    assert first_path != second_path
+    assert (target / "测试项目" / "images" / first_path).read_bytes() == _png_bytes()
+    assert (target / "测试项目" / "images" / second_path).read_bytes() == _png_bytes()
+
+
+def test_schema1_mechanism_creates_empty_project(source_library: Path, tmp_path: Path):
+    work = export_mechanism_work("测试项目", load_mechanism(source_library, "测试机制"))
+    result = import_library_backup(tmp_path / "target", work)
+    assert result["projects"] == 1 and result["cards"] == 0 and result["mechanisms"] == 1
+    assert result["dropped_mech_shikigami"] == 1
+    restored = load_mechanism(tmp_path / "target", "测试机制")
+    assert restored["project"] == "测试项目" and "shikigami" not in restored
+
+
+@pytest.mark.parametrize("mutation", ["schema", "base64", "image", "path"])
+def test_invalid_backup_is_rejected_without_writes(source_library: Path, tmp_path: Path, mutation: str):
+    backup, _ = export_library_backup(source_library, {})
+    if mutation == "schema":
+        backup["schema"] = 99
+    elif mutation == "base64":
+        backup["images"][0]["bytes"] = "!!!"
+    elif mutation == "image":
+        backup["images"][0]["bytes"] = base64.b64encode(b"not an image").decode("ascii")
+    else:
+        backup["images"][0]["path"] = "../evil.png"
+    target = tmp_path / "target"
+    with pytest.raises(StoreError):
+        import_library_backup(target, backup)
+    assert list_projects(target) == []
+
+
+def test_import_failure_rolls_back_new_content(source_library: Path, tmp_path: Path, monkeypatch):
+    backup, _ = export_library_backup(source_library, {"机制": {"font_size": 20}})
+    target = tmp_path / "target"
+    layout_path = tmp_path / "layout.json"
+    layout_path.write_text('{"old": true}', encoding="utf-8")
+
+    import bwpdiy.store.backup as backup_module
+    real_save_card = backup_module.save_card
+    calls = 0
+
+    def fail_second(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise StoreError("模拟保存失败")
+        return real_save_card(*args, **kwargs)
+
+    monkeypatch.setattr(backup_module, "save_card", fail_second)
+    with pytest.raises(StoreError, match="模拟保存失败"):
+        import_library_backup(target, backup, layout_path=layout_path, apply_layout=True)
+    assert list_projects(target) == []
+    assert json.loads(layout_path.read_text(encoding="utf-8")) == {"old": True}
+
+
+def test_export_does_not_follow_image_symlink(source_library: Path, tmp_path: Path):
+    image = source_library / "测试项目" / "images" / "shared.png"
+    external = tmp_path / "external.png"
+    external.write_bytes(_png_bytes())
+    image.unlink()
+    try:
+        image.symlink_to(external)
+    except OSError as exc:
+        pytest.skip(f"当前环境不能创建符号链接：{exc}")
+    backup, missing = export_library_backup(source_library, {})
+    assert missing == 3
+    assert backup["images"] == []

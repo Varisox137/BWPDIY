@@ -105,6 +105,18 @@ def test_smart_narrowing_stops_when_shortest_line_reaches_half_longest(assets_di
     assert [line for line, _, _ in lines] == ["甲乙丙丁戊己", "庚辛壬癸"]
 
 
+def test_smart_narrowing_uses_first_qualifying_width_from_original(assets_dir):
+    """从原宽向下搜索，在首个达到 0.5 的宽度停止，而非接受二分途中的更窄解。"""
+    lib = AssetLibrary(assets_dir)
+    region = rect_region(100, 100, 350, 225, font_range=[24, 24])
+    text = "[[增强]]：你每有一个气绝的式神，此牌便获得1#ll。"
+    font, lines = fit_in_region(text, region, lib, text_layout="smart")
+    assert font.size == 24
+    assert [line for line, _, _ in lines] == [
+        "增强：你每有一个", "气绝的式神，此牌", "便获得1。",
+    ]
+
+
 
 
 
@@ -443,6 +455,26 @@ def test_smart_layout_prioritizes_fewer_lines_over_semantic_break(assets_dir, la
 
 
 
+def test_smart_dp_does_not_balance_line_widths(assets_dir, monkeypatch):
+    """行数、语义与断行罚项相同时，保留每行尽量填满的贪心结果。"""
+    from bwpdiy.render.text import _wrap_paragraph_dp, parse_items
+    lib = AssetLibrary(assets_dir)
+    font = lib.font("desc", 24)
+    items = parse_items("甲乙丙丁")
+    widths = {"甲": 6, "乙": 4, "丙": 2, "丁": 2}
+    monkeypatch.setattr(
+        "bwpdiy.render.text._line_width",
+        lambda line, font, icon_w: sum(widths[value] for _, value, _ in line),
+    )
+    start_y, lh, capacities = 5, 10, (10, 9, 12)
+    span_at = lambda y: (0, capacities[round((y - start_y) / lh)])
+    lines = _wrap_paragraph_dp(items, start_y, span_at, lh, 35, font, {})
+    assert lines is not None
+    assert [[value for _, value, _ in line] for line in lines] == [
+        ["甲", "乙"], ["丙", "丁"],
+    ]
+
+
 def test_smart_dp_replans_when_row_widths_change(assets_dir, monkeypatch):
     """逐行容量变化时，首行贪心装满会封死后续行，必须允许重排。"""
     from bwpdiy.render import text as text_module
@@ -646,11 +678,12 @@ def test_smart_manual_break_allows_corner_shift_without_strong_fallback(assets_d
     assert fitted[0].size == 13
     assert len(fitted[1]) == 7
     assert all(cx == pytest.approx(256) for _, cx, _ in fitted[1][:5])
-    assert all(cx < 256 for _, cx, _ in fitted[1][5:])
+    assert fitted[1][5][1] < 256
+    assert fitted[1][6][1] == pytest.approx(256)
 
 
-def test_corner_shift_does_not_make_highlight_change_font_size(assets_dir, monkeypatch):
-    """仅末行受下角标影响时允许平移，高亮不应再间接改变最大可用字号。"""
+def test_highlight_does_not_change_layout_with_corner_obstacles(assets_dir, monkeypatch):
+    """下角标掩膜存在时，高亮只改变颜色，不影响字号、换行与位置。"""
     import json
     from pathlib import Path
     from bwpdiy.render import pipeline
@@ -688,9 +721,7 @@ def test_corner_shift_does_not_make_highlight_change_font_size(assets_dir, monke
     marked = fit(text.replace("八尺琼曲玉", "[[八尺琼曲玉]]"))
     assert plain is not None and marked is not None
     assert plain[0].size == marked[0].size == 24
-    anchor_x = captured["region"]["center"][0]
-    assert all(cx == pytest.approx(anchor_x) for _, cx, _ in plain[1][:-1])
-    assert plain[1][-1][1] > anchor_x
+    assert plain[1] == marked[1]
 
 
 def test_vertical_shift_precedes_narrowing_when_default_position_fails(assets_dir, monkeypatch):

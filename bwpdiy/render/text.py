@@ -1,8 +1,9 @@
 """文本层：矩形文本区排版（自动换行、逐行居中、字号递减适配、掩膜墨迹避让、关键字异色、内嵌图标）。
 
 卡牌可选 smart/off（旧 wrap 为 smart 兼容别名）：smart 独立开头纯关键字短句，强制分段内动态规划换行；
-全局优先最大字号，20/16/12 及以下分别要求至少 4/5/6 行；同字号先选最少行数，再比较语义断行、断行美观与实际上下留白，
-随后仅在极端短行时缩窄临时文本区，最短行/最长行的实际可见宽度比达到 0.5 即停止，不修改布局；未被下角标收窄的行必须居中，收窄行允许最小平移。
+全局优先最大字号，字号逐号递减、不使用二分，20/16/12 及以下分别要求至少 4/5/6 行；同字号先选最少行数，再比较语义断行、断行美观与实际上下留白；
+DP 不比较行宽，同质量结果沿用每行尽量填满的贪心路径。
+随后仅在极端短行时从原宽逐像素缩窄临时文本区，首个最短行/最长行的实际可见宽度比达到 0.5 的结果即停止，不使用二分，不修改布局；未被下角标收窄的行必须居中，收窄行允许最小平移。
 默认竖直位置不可行时，上移可行解优先于缩宽；常规候选均不可行时才额外搜索缩宽方案。off 仅显式分行，可指定字号。
 所有公开排版入口至少保留 4px 四边内边距。
 描述行间空白随实际字号取字高的 1/3；换行与水平居中按整行文字掩膜的最紧边界测宽，
@@ -378,12 +379,9 @@ def _starts_with_closing_punctuation(item):
     return item[0] == "char" and item[1] in _NO_LINE_START
 
 
-def _wrap_path_score(lines, semantic_breaks, font, icon_w, aesthetic):
-    widths = [_line_width(line, font, icon_w) for line in lines]
-    mean = sum(widths) / len(widths) if widths else 0.0
-    imbalance = sum((width - mean) ** 2 for width in widths)
+def _wrap_path_score(lines, semantic_breaks, aesthetic):
     penalties = _break_penalties(lines) if aesthetic else (0, 0, 0, 0)
-    return -semantic_breaks, *penalties, imbalance
+    return -semantic_breaks, *penalties
 
 
 def _wrap_paragraph_greedy(paragraph, start_y, span_at, lh, y_bottom, font, icon_w,
@@ -454,14 +452,14 @@ def _wrap_paragraph_dp(paragraph, start_y, span_at, lh, y_bottom, font, icon_w,
             widths[key] = _line_width(paragraph[start:end], font, icon_w)
         return widths[key]
 
-    states = {(0, 0): ((), 0, 0, 0, 0, 0.0, 0.0, (0, 0, 0, 0, 0.0))}
+    states = {(0, 0): ((), 0, 0, 0, 0, (0, 0, 0, 0))}
     max_lines = len(legacy) if legacy is not None else line_slots
     for line_count in range(max_lines):
         for start in range(len(paragraph)):
             current = states.get((start, line_count))
             if current is None:
                 continue
-            path, semantic_breaks, symbol, split, icons, total, squares, _ = current
+            path, semantic_breaks, symbol, split, icons, _ = current
             y = start_y + line_count * lh
             if y + lh / 2 > y_bottom:
                 continue
@@ -486,15 +484,11 @@ def _wrap_paragraph_dp(paragraph, start_y, span_at, lh, y_bottom, font, icon_w,
                                  and not (following[0] == "char" and following[1] in _NO_LINE_END))
                     icon_add = following[0] == "icon"
                 next_path = path + ((start, end),)
-                next_total = total + width
-                next_squares = squares + width * width
                 score = (-(semantic_breaks + semantic), symbol + symbol_add,
-                         split + split_add, icons + icon_add,
-                         next_squares - next_total * next_total / len(next_path))
+                         split + split_add, icons + icon_add)
                 next_state = (
                     next_path, semantic_breaks + semantic,
-                    symbol + symbol_add, split + split_add, icons + icon_add,
-                    next_total, next_squares, score,
+                    symbol + symbol_add, split + split_add, icons + icon_add, score,
                 )
                 key = (end, line_count + 1)
                 previous = states.get(key)
@@ -518,9 +512,8 @@ def _wrap_paragraph_dp(paragraph, start_y, span_at, lh, y_bottom, font, icon_w,
                 >= _AUTO_BREAK_MIN_FILL * (span_at(start_y + index * lh)[1]
                                            - span_at(start_y + index * lh)[0]))
             for index, (start, end) in enumerate(legacy_path[:-1]))
-        legacy_score = _wrap_path_score(
-            legacy, legacy_semantic, font, icon_w, aesthetic)
-        dp_score = _wrap_path_score(lines, semantic_breaks, font, icon_w, aesthetic)
+        legacy_score = _wrap_path_score(legacy, legacy_semantic, aesthetic)
+        dp_score = _wrap_path_score(lines, semantic_breaks, aesthetic)
         if legacy_score <= dp_score:
             lines = legacy
     return lines
@@ -784,38 +777,23 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
         if text_layout != "smart" or len(lines) < 2 or short_line_ratio(fitted) >= 0.5:
             return fitted
         while True:
-            low, high = 1, int(region["width"])
             best = fitted
             base_quality = quality(fitted)
             fewer = None
-            while low < high:
-                width = (low + high) // 2
+            for width in range(int(region["width"]) - 1, 0, -1):
                 trial = best_at_size(font.size, dict(region, width=width))
-                if trial is not None and minimum_lines <= len(trial[1]) < len(lines):
+                if trial is None:
+                    continue
+                if minimum_lines <= len(trial[1]) < len(lines):
                     if short_line_ratio(trial) >= 0.5:
                         return trial
                     fewer = trial
                     break
-                if (trial is not None and len(trial[1]) == len(lines)
-                        and quality(trial) <= base_quality):
-                    if short_line_ratio(trial) >= 0.5:
-                        return trial
+                if len(trial[1]) == len(lines) and quality(trial) <= base_quality:
                     best = trial
                     base_quality = quality(best)
-                    high = width
-                else:
-                    low = width + 1
-            if fewer is None:
-                final = best_at_size(font.size, dict(region, width=low))
-                if final is not None and minimum_lines <= len(final[1]) < len(lines):
-                    if short_line_ratio(final) >= 0.5:
-                        return final
-                    fewer = final
-                elif (final is not None and len(final[1]) == len(lines)
-                        and quality(final) <= base_quality):
-                    if short_line_ratio(final) >= 0.5:
-                        return final
-                    best = final
+                    if short_line_ratio(trial) >= 0.5:
+                        return trial
             if fewer is None:
                 return best
             fitted = fewer
@@ -824,22 +802,14 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
                 return fitted
 
     def narrowed_at_size(size, minimum_lines):
-        """默认宽度没有满足居中规则的解时搜索中间宽度；仅作为常规候选失败后的救援。"""
+        """默认宽度无居中解时逐像素缩宽救援，采用首个可行宽度。"""
         if best_at_size(size, minimum_lines=1, require_centered=False) is None:
             return None
-        low, high = 1, int(region["width"]) - 1
-        best = None
-        while low <= high:
-            width = (low + high) // 2
+        for width in range(int(region["width"]) - 1, 0, -1):
             trial = best_at_size(size, dict(region, width=width), minimum_lines)
             if trial is not None:
-                best = trial
-                low = width + 1
-            elif best is None:
-                low = width + 1
-            else:
-                high = width - 1
-        return best
+                return trial
+        return None
 
     if text_layout == "smart":
         for size in range(max_size, min_size - 1, -1):

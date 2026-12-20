@@ -21,7 +21,7 @@
 
 - 每次启动写一份 UTF-8 运行日志，保留最近 10 份并删除超过 7 天的旧日志；launcher 日志位于同一 `logs/` 目录。
 - `/log-admin/` 提供列表、开头 512 KiB 预览和完整下载，不提供删除、修改或执行操作。
-- 提取码为 16 位十六进制随机值，每 10 分钟轮换；当前值只在交互终端显示，或写入权限受限的 `logs/.log-access-token`。不会写入应用或 launcher 日志。
+- 提取码为 16 位十六进制随机值，每 10 分钟轮换；当前值只在交互终端显示，或写入权限受限的 `logs/.log-access-token`，不得自动复制到剪贴板。不会写入应用或 launcher 日志。
 - API 仅接受 `Authorization: Bearer <提取码>`，响应 `Cache-Control: no-store`；Service Worker 不接管运维页和日志 API。同一回连地址 60 秒内连续 5 次鉴权失败会暂时拒绝继续尝试。
 - 文件名和解析后的真实父目录双重校验，非日志、路径穿越和目录外链接均不可读。GUI 提取码仅存当前标签页内存，不写 localStorage。
 

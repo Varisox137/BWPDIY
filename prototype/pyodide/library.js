@@ -489,8 +489,22 @@ async function rollbackImportedWorks(entries, layoutSnapshot) {
   }
 }
 
+function onlineImportError(message) {
+  draftStatus.textContent = message;
+  log(message, true);
+  alert(message);
+}
+
+function hasUnsavedBackupChanges() {
+  return !!draftTimer || document.body.dataset.draftSaved === "false";
+}
+
 async function importBackupFile(file) {
-  if (tutorialMode || libraryBusy || !libraryAvailable) return;
+  if (tutorialMode || libraryBusy || !libraryAvailable || !file) return;
+  if (hasUnsavedBackupChanges()) {
+    onlineImportError('当前作品尚未保存到浏览器，未进行导入。请等待自动保存成功后重试。');
+    return;
+  }
   updateLibraryBusy(true);
   try {
     if (file.size > 200 * 1024 * 1024) throw new Error("备份文件超过 200 MiB");
@@ -529,8 +543,7 @@ async function importBackupFile(file) {
     draftStatus.textContent = `已导入 ${entries.length} 部作品；原有作品未删除`;
     log(draftStatus.textContent);
   } catch (error) {
-    draftStatus.textContent = `导入失败：${error.message}`;
-    log(draftStatus.textContent, true);
+    onlineImportError(`导入失败：${error.message}`);
   } finally { updateLibraryBusy(false); }
 }
 

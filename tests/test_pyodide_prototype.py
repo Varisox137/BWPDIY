@@ -1059,7 +1059,7 @@ const saveEnd = layoutSource.indexOf('\ndocument.getElementById("l-btn-restore")
 function context(saveRejects) {
   const calls = [];
   const context = {
-    calls, tutorialMode: false, libraryBusy: false, libraryAvailable: true,
+    calls, draftTimer: null, tutorialMode: false, libraryBusy: false, libraryAvailable: true,
     draftStatus: {}, defaultLayouts: null, globalLayouts: {机制: {font_size: 12}}, restoredLayouts: null,
     layoutType: '机制', layoutSaveTimer: null,
     BWPDiyLibrary: {
@@ -1068,7 +1068,7 @@ function context(saveRejects) {
       newWorkId: () => 'new-1',
     },
     deepCopy: value => JSON.parse(JSON.stringify(value)),
-    confirm: () => true, log: message => calls.push(['log', message]),
+    confirm: () => true, alert: message => calls.push(['alert', message]), log: message => calls.push(['log', message]),
     updateLibraryBusy: () => {}, saveDraftNow: async () => {}, workMeta: () => ({}),
     activateWork: async () => calls.push(['activate']), buildLayoutTypes: () => {}, selectLayoutType: () => {},
     updateStorageStatus: () => {},
@@ -1082,7 +1082,7 @@ function context(saveRejects) {
         if (saveRejects) { saveRejects = false; throw new Error('quota'); }
       },
     },
-    document: {getElementById: () => ({textContent: ''})},
+    document: {body: {dataset: {draftSaved: 'true'}}, getElementById: () => ({textContent: ''})},
     clearTimeout: () => {},
   };
   vm.createContext(context);
@@ -1094,6 +1094,14 @@ function context(saveRejects) {
   await ready.importBackupFile({size: 10, text: async () => '{}'});
   assert(ready.calls.some(call => call[0] === 'saveLayout' && call[1] === 20), '初始化前也持久化导入布局');
   assert.strictEqual(ready.globalLayouts.机制.font_size, 20);
+  let reads = 0;
+  ready.draftTimer = 1;
+  await ready.importBackupFile({size: 10, text: async () => { reads += 1; return '{}'; }});
+  assert.strictEqual(reads, 0, '未保存时不得读取文件');
+  assert(ready.calls.some(call => call[0] === 'alert' && call[1].includes('未保存')));
+  ready.draftTimer = null;
+  await ready.importBackupFile({size: 10, text: async () => '{'});
+  assert(ready.calls.some(call => call[0] === 'alert' && call[1].includes('导入失败')));
   const failed = context(true);
   failed.defaultLayouts = {};
   failed.globalLayouts = null;

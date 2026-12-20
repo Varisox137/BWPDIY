@@ -1,7 +1,7 @@
 // ================= 共享常量与工具 =================
 var tutorialMode = false;
 const TYPES = ["式神", "战斗", "法术", "形态", "幻境", "协战"];
-const FACTIONS = ["红莲", "苍叶", "青岚", "紫岩", "无相"];
+const FACTIONS = ["红莲", "紫岩", "青岚", "苍叶", "无相"];
 const RARITIES = ["N", "R", "SR", "SSR"];
 const LEVELS = [1, 2, 3], ENTITY_LEVELS = [0, 1, 2, 3];
 // stat 适用矩阵（与 badges.py _STAT_MATRIX 同口径）：type -> {field: 输入框标签}

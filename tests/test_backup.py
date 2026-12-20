@@ -166,13 +166,46 @@ def test_schema1_and_schema2_online_works_import(source_library: Path, tmp_path:
     assert (target / "测试项目" / "images" / second_path).read_bytes() == _png_bytes()
 
 
+def test_schema2_normalizes_online_ui_fields(source_library: Path, tmp_path: Path):
+    work, _ = export_card_work(source_library, "测试项目", _latest_card(source_library))
+    work["state"]["card"].update({
+        "version_date": "2026-12-20", "shikigami1": "", "shikigami2": "",
+        "level": "0", "power": "3", "health": "4", "faction_style": "2",
+        "inline_faction_style": "",
+    })
+    other, _ = export_card_work(
+        source_library, "测试项目", load_card(source_library, "测试项目", "10510101"))
+    other["state"]["card"].update({
+        "version_date": "2026-12-21", "shikigami1": "", "shikigami2": "",
+        "level": "2", "faction": "红莲", "faction_style": "2", "power": "99", "health": "99",
+    })
+    other["state"]["portrait"] = {"offset_y": "0", "scale": "1"}
+    source = {"schema": 2, "works": [work, other], "layouts": None}
+    target = tmp_path / "target"
+    result = import_library_backup(target, source)
+    assert result["cards"] == 2
+    groups = list_cards(target, "测试项目")
+    restored_shiki = load_card(target, "测试项目", groups["shikigami"][0]["stem"])
+    restored_battle = load_card(target, "测试项目", groups["cards"][0]["stem"])
+    assert restored_shiki["version_date"] == "20261220"
+    assert restored_shiki["power"] == 3 and restored_shiki["health"] == 4
+    assert restored_shiki["faction_style"] == 2 and "level" not in restored_shiki
+    assert "shikigami1" not in restored_shiki and "shikigami2" not in restored_shiki
+    assert "inline_faction_style" not in restored_shiki
+    assert restored_battle["version_date"] == "20261221" and restored_battle["level"] == 2
+    for field in ("faction", "faction_style", "power", "health", "shikigami1", "shikigami2", "portrait"):
+        assert field not in restored_battle
+
+
 def test_schema1_mechanism_creates_empty_project(source_library: Path, tmp_path: Path):
     work = export_mechanism_work("测试项目", load_mechanism(source_library, "测试机制"))
+    work["state"]["mechanism"].update({"badge": "", "chars_per_line": "12"})
     result = import_library_backup(tmp_path / "target", work)
     assert result["projects"] == 1 and result["cards"] == 0 and result["mechanisms"] == 1
     assert result["dropped_mech_shikigami"] == 1
     restored = load_mechanism(tmp_path / "target", "测试机制")
     assert restored["project"] == "测试项目" and "shikigami" not in restored
+    assert restored["chars_per_line"] == 12 and "badge" not in restored
 
 
 @pytest.mark.parametrize("mutation", ["schema", "base64", "image", "path"])

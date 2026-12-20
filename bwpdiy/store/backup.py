@@ -6,6 +6,7 @@ import base64
 import binascii
 import copy
 import json
+import re
 from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
@@ -31,7 +32,13 @@ from .projects import (
     save_card,
     save_mechanism,
 )
-from .schema import _validate_version_date, layout_numbers_valid, validate_card, validate_mechanism
+from .schema import (
+    _allowed_fields,
+    _validate_version_date,
+    layout_numbers_valid,
+    validate_card,
+    validate_mechanism,
+)
 
 _IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
 _MAX_IMAGE_BYTES = 64 * 1024 * 1024
@@ -268,6 +275,24 @@ def _check_card_image_paths(data: dict) -> None:
             _safe_image_name(ref["path"])
 
 
+_WORK_UI_SPILL_FIELDS = frozenset({
+    "power", "health", "power+", "shield+", "health+", "durability",
+    "faction", "faction_style", "level", "rarity", "shikigami", "shikigami1",
+    "shikigami2", "special_type", "evolve", "token", "duo_frame", "entity_shikigami",
+})
+
+
+def _normalize_work_card(data: dict) -> None:
+    """在线作品状态会携带其他卡型控件字段；仅移除这些已知跨类型字段。"""
+    allowed = _allowed_fields(data.get("type"))
+    for field in _WORK_UI_SPILL_FIELDS:
+        if field not in allowed:
+            data.pop(field, None)
+    date = data.get("version_date")
+    if isinstance(date, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+        data["version_date"] = date.replace("-", "")
+
+
 def _int_fields(data: dict, fields: tuple[str, ...]) -> None:
     for field in fields:
         if field not in data:
@@ -316,8 +341,11 @@ def _native_from_work(work, index: int, projects: dict, images: dict) -> None:
             data.pop("text_layout", None)
         if not isinstance(data.get("name"), str) or not data["name"].strip():
             data["name"] = "未命名卡牌"
+        _normalize_work_card(data)
         _int_fields(data, ("level", "power", "health", "power+", "shield+", "health+",
                            "durability", "faction_style", "inline_faction_style", "text_font_size"))
+        if data.get("level") == 0:
+            data.pop("level")
         artwork = copy.deepcopy(_object(state.get("artwork") or {}, "卡图状态"))
         _number_fields(artwork)
         portrait = copy.deepcopy(_object(state.get("portrait") or {}, "头像状态"))
@@ -334,7 +362,7 @@ def _native_from_work(work, index: int, projects: dict, images: dict) -> None:
             artwork["path"] = f"work-{index}.png"
         if artwork:
             data["artwork"] = {"images": [artwork]}
-        if portrait:
+        if portrait and "portrait" in _allowed_fields(data.get("type")):
             data["portrait"] = portrait
         _check_card_image_paths(data)
         errors = validate_card(data)
@@ -345,6 +373,8 @@ def _native_from_work(work, index: int, projects: dict, images: dict) -> None:
         data = copy.deepcopy(_object(state.get("mechanism") or {}, "机制状态"))
         if not isinstance(data.get("name"), str) or not data["name"].strip():
             data["name"] = "未命名机制"
+        if data.get("badge") in ("", None):
+            data.pop("badge", None)
         _int_fields(data, ("chars_per_line", "inline_faction_style"))
         data.setdefault("global", False)
         if data["global"] is False:

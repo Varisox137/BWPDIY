@@ -6,7 +6,7 @@
 
 - 类型：form 形态（式神共用）/ combat 战斗 / spell 法术 / field 幻境 / reinforce 协战。
 - 框品：norm 常规 / blue 琉璃 / black 墨染 / red 百炼。
-- 派系：red 红莲 / green 苍叶 / blue 青岚 / purple 紫岩。
+- 派系：red 红莲 / purple 紫岩 / blue 青岚 / green 苍叶。
 - 数值：power 力量 / health 生命 / shield 护甲 / fragile 破甲 / intensity 幻境耐久 / energy 能量 / combat_power 战力 / weak 乏力 / bounty 赏金。
 - 内嵌拼音映射与资源语义见术语表，不再另维护一套名称。
 

@@ -245,6 +245,7 @@ async function saveDraftNow() {
     }
     updateStorageStatus();
   } catch (error) {
+    document.body.dataset.draftSaved = "false";
     draftStatus.textContent = `作品保存失败：${error.message}`;
     log(draftStatus.textContent, true);
   }
@@ -252,6 +253,7 @@ async function saveDraftNow() {
 
 function scheduleDraftSave() {
   if (restoringDraft || tutorialMode) return;
+  document.body.dataset.draftSaved = "false";
   draftStatus.textContent = "有尚未写入浏览器的作品更改…";
   clearTimeout(draftTimer);
   draftTimer = setTimeout(saveDraftNow, 300);
@@ -483,8 +485,8 @@ document.querySelector('[data-card="auto_layout"]').addEventListener("change", u
 const SYNTAX_INSERTS = [
   ["关键字", "[[关键字]]"], ["换行", "\n"], ["力量", "#ll"], ["生命", "#sm"],
   ["护甲", "#hj"], ["破甲", "#pj"], ["能量", "#nl"], ["耐久", "#nj"],
-  ["战力", "#zl"], ["乏力", "#fl"], ["红莲", "#hl"], ["苍叶", "#cy"],
-  ["青岚", "#ql"], ["紫岩", "#zy"],
+  ["战力", "#zl"], ["乏力", "#fl"], ["红莲", "#hl"], ["紫岩", "#zy"],
+  ["青岚", "#ql"], ["苍叶", "#cy"],
 ];
 
 function initializeSyntaxTools() {
@@ -784,6 +786,28 @@ document.getElementById("draft-file").addEventListener("change", async event => 
   const file = event.target.files[0];
   if (file) await importBackupFile(file);
   event.target.value = "";
+});
+
+function isBackupFileDrag(event) {
+  const types = event.dataTransfer && event.dataTransfer.types;
+  return types && Array.from(types).includes("Files");
+}
+
+window.addEventListener("dragover", event => {
+  if (!isBackupFileDrag(event)) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = "copy";
+});
+window.addEventListener("drop", async event => {
+  if (!isBackupFileDrag(event)) return;
+  event.preventDefault();
+  const files = Array.from(event.dataTransfer.files || []);
+  if (!files.length) return;
+  if (files.length !== 1) {
+    onlineImportError("导入失败：一次只能导入一个备份文件。");
+    return;
+  }
+  await importBackupFile(files[0]);
 });
 
 document.getElementById("clear-draft").addEventListener("click", clearLocalLibrary);

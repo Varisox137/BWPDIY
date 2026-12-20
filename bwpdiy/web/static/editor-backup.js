@@ -5,6 +5,11 @@ function backupStatus(text, isError = false) {
   element.classList.toggle('error', isError);
 }
 
+function backupImportError(message) {
+  backupStatus(message, true);
+  alert(message);
+}
+
 function backupFilename(kind) {
   return `bwpdiy-${kind}-${new Date().toISOString().slice(0, 10)}.json`;
 }
@@ -107,8 +112,12 @@ async function exportFullLibraryBackup() {
 
 async function importDesktopBackupFile(file) {
   if (tutorialMode || askBusy() || storageBusy() || !file) return;
+  if (hasUnsavedChanges()) {
+    backupImportError('当前有未保存修改，未进行导入。请先保存当前作品、项目与布局修改。');
+    return;
+  }
   if (file.size > 200 * 1024 * 1024) {
-    backupStatus('备份文件超过 200 MiB。', true);
+    backupImportError('导入失败：备份文件超过 200 MiB。');
     return;
   }
   let text, source;
@@ -116,7 +125,7 @@ async function importDesktopBackupFile(file) {
     text = await file.text();
     source = JSON.parse(text);
   } catch (error) {
-    backupStatus(`备份 JSON 解析失败：${error.message}`, true);
+    backupImportError(`备份 JSON 解析失败：${error.message}`);
     return;
   }
   const hasLayout = source && source.schema !== 1 && source.layouts;
@@ -156,7 +165,7 @@ async function importDesktopBackupFile(file) {
     await loadMechs(selected.stem ? null : (selected.mechanism || null));
     backupStatus(backupImportSummary(result, layoutWarning));
   } catch (error) {
-    backupStatus(`导入失败：${error.message}`, true);
+    backupImportError(`导入失败：${error.message}`);
   } finally {
     pendingStorageWrites--;
   }
@@ -175,3 +184,25 @@ document.getElementById('c-backup-file').onchange = async event => {
     event.target.value = '';
   }
 };
+
+function isBackupFileDrag(event) {
+  const types = event.dataTransfer && event.dataTransfer.types;
+  return types && Array.from(types).includes('Files');
+}
+
+window.addEventListener('dragover', event => {
+  if (!isBackupFileDrag(event)) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'copy';
+});
+window.addEventListener('drop', async event => {
+  if (!isBackupFileDrag(event)) return;
+  event.preventDefault();
+  const files = Array.from(event.dataTransfer.files || []);
+  if (!files.length) return;
+  if (files.length !== 1) {
+    backupImportError('导入失败：一次只能导入一个备份文件。');
+    return;
+  }
+  await importDesktopBackupFile(files[0]);
+});

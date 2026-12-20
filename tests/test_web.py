@@ -733,6 +733,53 @@ async function fetch(url, options) {{
 
 
 @pytest.mark.skipif(NODE is None, reason="node 不可用")
+def test_backup_drop_and_import_errors(tmp_path):
+    import subprocess
+    script = r"""
+const fs = require('fs');
+const vm = require('vm');
+const assert = require('node:assert');
+const handlers = {}, elements = {};
+let reads = 0, unsaved = true;
+const messages = [];
+function element(id) {
+  if (!elements[id]) elements[id] = {value: '', classList: {toggle() {}}, click() {}};
+  return elements[id];
+}
+const context = {
+  document: {getElementById: element},
+  window: {addEventListener: (type, handler) => { handlers[type] = handler; }},
+  alert: message => messages.push(message),
+  tutorialMode: false, askBusy: () => false, storageBusy: () => false,
+  hasUnsavedChanges: () => unsaved, confirm: () => false,
+};
+vm.createContext(context);
+vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), context);
+const file = {size: 20, text: async () => { reads += 1; return '{'; }};
+(async () => {
+  await context.importDesktopBackupFile(file);
+  assert(messages[0].includes('未保存'));
+  assert.strictEqual(reads, 0, '未保存时不得读取文件');
+  unsaved = false;
+  await context.importDesktopBackupFile(file);
+  assert.strictEqual(reads, 1);
+  assert(messages.at(-1).includes('JSON'));
+  let prevented = false;
+  await handlers.drop({preventDefault: () => { prevented = true; },
+    dataTransfer: {types: ['Files'], files: [file]}});
+  assert(prevented);
+  assert.strictEqual(reads, 2, '拖拽必须复用按钮导入');
+  assert.strictEqual(messages.length, 3);
+})().catch(error => { console.error(error); process.exit(1); });
+"""
+    source = Path(__file__).parent.parent / "bwpdiy/web/static/editor-backup.js"
+    result = subprocess.run(
+        [NODE, "-e", script, str(source)],
+        capture_output=True, text=True, encoding="utf-8", timeout=10)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.skipif(NODE is None, reason="node 不可用")
 def test_js_constants_parity_with_python(tmp_path):
     """editor.html 的共享常量与 Python 两侧（store/schema.py、render/badges.py）对账。
 
@@ -763,6 +810,7 @@ console.log(JSON.stringify({
 
     assert js["TYPES"] == list(schema.CARD_TYPES)
     assert js["FACTIONS"] == list(schema.FACTIONS)
+    assert js["FACTIONS"] == ["红莲", "紫岩", "青岚", "苍叶", "无相"]
     assert js["RARITIES"] == list(schema.RARITIES)
     assert js["LEVELS"] == list(schema.LEVELS)
     assert js["STATS_BY_TYPE"] == {k: list(v) for k, v in schema._STATS_BY_TYPE.items()}

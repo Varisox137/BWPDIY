@@ -30,7 +30,7 @@ import math
 import re
 
 CARD_TYPES = ("式神", "战斗", "法术", "形态", "幻境", "协战")
-FACTIONS = ("红莲", "苍叶", "青岚", "紫岩", "无相")
+FACTIONS = ("红莲", "紫岩", "青岚", "苍叶", "无相")
 RARITIES = ("N", "R", "SR", "SSR")
 LEVELS = (1, 2, 3)
 FRAME_VARIANTS = ("norm", "blue", "black", "red")

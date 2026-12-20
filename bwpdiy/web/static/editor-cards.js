@@ -599,9 +599,15 @@ document.getElementById('c-del-proj').onclick = async () => {
 
 // 新卡骨架：类型创建时定死；所属式神按下拉/手动填写结果填入（不再默认 = 项目名）
 function skeleton(type, name, shiki = {}) {
-  if (type === '式神') return Object.assign(
-    {type, name, faction: '红莲', power: 3, health: 4, description: ''}, shiki);
+  if (type === '式神') {
+    const c = {type, name, faction: '红莲', power: 3, health: 4, description: ''};
+    const style = getDefaultStyle('faction');
+    if (style !== 2) c.faction_style = style;
+    return Object.assign(c, shiki);
+  }
   const c = {type, name, level: 1, rarity: 'R', description: ''};
+  const inlineStyle = getDefaultStyle('inline');
+  if (inlineStyle !== 1) c.inline_faction_style = inlineStyle;
   Object.assign(c, shiki);  // 协战 → shikigami1/shikigami2；其余 → shikigami
   if (type === '战斗') { c['power+'] = 0; c['shield+'] = 0; }
   if (type === '形态') { c.power = 1; c.health = 1; }
@@ -1298,13 +1304,17 @@ function buildForm() {
       numRowC(div, STAT_MATRIX[t][f], formData[f] ?? 0, nonneg, v => setField(f, v));
     }
   }
-  if (!inTutorial && extOptions.marker) selRowC(advanced, '内嵌派系样式', ['1', '2', '3'],
-    String(formData.inline_faction_style ?? 2), v => {
-      const style = parseInt(v, 10);
-      if (style === 2) delete formData.inline_faction_style;
-      else formData.inline_faction_style = style;
-      afterEdit();
-    });
+  if (!inTutorial && extOptions.marker) {
+    const row = selRowC(advanced, '内嵌派系样式', ['1', '2', '3'],
+      String(formData.inline_faction_style ?? 1), v => {
+        const style = parseInt(v, 10);
+        if (style === 1) delete formData.inline_faction_style;
+        else formData.inline_faction_style = style;
+        afterEdit();
+      });
+    row.appendChild(document.createTextNode(' 默认样式 '));
+    row.appendChild(defaultStyleSelect('inline'));
+  }
   if (!inTutorial && extOptions.marker) textLayoutRow(advanced);
   const l = document.createElement('label');
   l.textContent = '描述 ';
@@ -1562,6 +1572,7 @@ function artRow(div, label, val, set, pval, pset, step = 1, min = null, ids = nu
   // 卡图 offset/scale 输入：浮点、无滚轮微调（画布上的拖拽/滚轮鼠标操作按 ids 回写这些输入框）；
   // pset 非空（主要式神/幻境）时右侧并排一个独立小图设置输入（portrait 段）
   const l = document.createElement('label');
+  l.className = 'art-row';
   l.textContent = label + ' ';
   const mk = (v, st, id) => {
     const i = document.createElement('input');
@@ -1596,6 +1607,7 @@ function selRowC(div, label, opts, val, set, map = null) {
   }
   s.onchange = () => set(s.value);
   l.appendChild(s); div.appendChild(l);
+  return l;
 }
 function checkRowC(div, label, val, set) {
   const l = document.createElement('label');
@@ -1639,6 +1651,7 @@ function textLayoutRow(div) {
 // 派系 + 派系样式并排行（扩展功能，式神专用）：样式缺省 2 不写进 yaml
 function factionRow(div) {
   const l = document.createElement('label');
+  l.className = 'faction-row';
   l.textContent = '派系 ';
   const s = document.createElement('select');
   for (const o of FACTIONS) {
@@ -1663,7 +1676,10 @@ function factionRow(div) {
   };
   l.appendChild(s);
   l.appendChild(document.createTextNode(' 派系样式 '));
-  l.appendChild(ss); div.appendChild(l);
+  l.appendChild(ss);
+  l.appendChild(document.createTextNode(' 默认样式 '));
+  l.appendChild(defaultStyleSelect('faction'));
+  div.appendChild(l);
 }
 // 等级（扩展功能）：含 0（0=无等级，删 level 键，全类型适用）
 function levelRow(div) {

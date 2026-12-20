@@ -28,7 +28,31 @@ const LEVEL_COLORS = [["yellow", "黄"], ["cyan", "青"], ["purple", "紫"],
                       ["red", "红"], ["blue", "蓝"], ["brown", "棕"],
                       ["greyblue", "灰蓝"], ["orange", "橙"]];
 const LEVEL_COLOR_VALUES = new Set(LEVEL_COLORS.map(([v]) => v));
-const FACTION_STYLES = [1, 2, 3];  // 派系样式（缺省 2 不写进 yaml）
+const FACTION_STYLES = [1, 2, 3];  // 大派系缺省 2、内嵌派系缺省 1；新建作品默认值可配置
+
+function getDefaultStyle(kind) {
+  const fallback = kind === 'faction' ? 2 : 1;
+  try {
+    const value = Number(localStorage.getItem(`bwpdiy-default-${kind}-style`));
+    return FACTION_STYLES.includes(value) ? value : fallback;
+  } catch (error) { return fallback; }
+}
+
+function defaultStyleSelect(kind) {
+  const select = document.createElement('select');
+  select.id = `default-${kind}-style`;
+  select.title = '新建作品的默认样式，不改写已有作品';
+  for (const style of FACTION_STYLES) {
+    const option = document.createElement('option');
+    option.value = option.textContent = String(style);
+    select.appendChild(option);
+  }
+  select.value = String(getDefaultStyle(kind));
+  select.onchange = () => {
+    try { localStorage.setItem(`bwpdiy-default-${kind}-style`, select.value); } catch (error) {}
+  };
+  return select;
+}
 // 数值变色：stat 伴随字段 <field>_color（缺省白不写进 yaml）；红=debuff/受伤、绿=buff、紫=中毒
 const STAT_VALUE_COLORS = [["white", "白"], ["red", "红"], ["green", "绿"], ["purple", "紫"]];
 const STAT_VALUE_COLOR_VALUES = new Set(["red", "green", "purple"]);

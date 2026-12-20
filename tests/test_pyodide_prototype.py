@@ -59,11 +59,7 @@ def test_initial_form_is_neutral_and_tutorial_last_step_has_no_next():
     assert card_type["options"][0]["value"] == "式神"
     for select in parser.selects:
         selected = [index for index, option in enumerate(select["options"]) if "selected" in option]
-        key = select["attrs"].get("data-card") or select["attrs"].get("data-mech")
-        if key == "inline_faction_style":
-            assert selected == [1], select["attrs"]
-        else:
-            assert selected in ([], [0]), select["attrs"]
+        assert selected in ([], [0]), select["attrs"]
     for attrs in parser.inputs:
         input_type = attrs.get("type", "text")
         if input_type != "number":
@@ -99,6 +95,20 @@ def test_online_number_inputs_leave_room_for_spinner_and_digits():
     assert '#c-form input[type="number"], #b-form input[type="number"] { width: 96px; }' in css
     assert '#l-props input[type="number"] { width: 80px; }' in css
     assert '#c-form .precision-label input[type="number"] { width: 72px; }' in css
+
+
+def test_online_file_picker_and_precision_stepper_layout():
+    html = (PROTOTYPE_DIR / "index.html").read_text(encoding="utf-8")
+    app = (PROTOTYPE_DIR / "app.js").read_text(encoding="utf-8")
+    mobile = (PROTOTYPE_DIR / "mobile.js").read_text(encoding="utf-8")
+    css = (PROTOTYPE_DIR / "style.css").read_text(encoding="utf-8")
+    assert '<button id="artwork-picker" type="button">选择文件</button>' in html
+    assert '<input id="artwork" type="file" accept=".png,.jpg,.jpeg,.webp" hidden>' in html
+    assert 'document.getElementById("artwork").click()' in app
+    assert "grid-template-columns: repeat(3, 1fr)" in css
+    assert ".precision-stepper" in css and "margin-top: 6px" in css
+    assert 'querySelectorAll(\'input[type="number"][data-art], input[type="number"][data-portrait]\')' in mobile
+
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node 不可用")

@@ -51,6 +51,16 @@ def test_number_inputs_leave_room_for_spinner_and_digits():
     assert '#l-cardprops input[type="number"] { width: 72px; }' in css
 
 
+def test_new_work_default_faction_style_controls_and_flexible_sidebar():
+    static = Path(__file__).resolve().parent.parent / "bwpdiy/web/static"
+    cards = (static / "editor-cards.js").read_text(encoding="utf-8")
+    mech = (static / "editor-mech.js").read_text(encoding="utf-8")
+    css = (static / "editor.css").read_text(encoding="utf-8")
+    assert "defaultStyleSelect('faction')" in cards
+    assert "defaultStyleSelect('inline')" in cards and "defaultStyleSelect('inline')" in mech
+    assert "if (inlineStyle !== 1) payload.inline_faction_style = inlineStyle;" in mech
+    assert "#c-form .art-row" in css and "min-width: 48px" in css
+
 def test_idle_activity_tracks_requests(client, monkeypatch):
     """空闲统计：普通请求刷新活动时间；/api/update/check（前端 1min 自动轮询）不刷新。"""
     from bwpdiy import updater

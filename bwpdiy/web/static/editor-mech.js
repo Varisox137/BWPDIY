@@ -128,13 +128,17 @@ function buildMechForm() {
       v => { mechForm.badge = v || null; afterMechEdit(); },
       v => MECH_BADGES.find(([val]) => val === v)[1]);
   }
-  if (extOptions.marker) selRowC(div, '内嵌派系样式', ['1', '2', '3'],
-    String(mechForm.inline_faction_style ?? 2), v => {
-      const style = parseInt(v, 10);
-      if (style === 2) delete mechForm.inline_faction_style;
-      else mechForm.inline_faction_style = style;
-      afterMechEdit();
-    });
+  if (extOptions.marker) {
+    const row = selRowC(div, '内嵌派系样式', ['1', '2', '3'],
+      String(mechForm.inline_faction_style ?? 1), v => {
+        const style = parseInt(v, 10);
+        if (style === 1) delete mechForm.inline_faction_style;
+        else mechForm.inline_faction_style = style;
+        afterMechEdit();
+      });
+    row.appendChild(document.createTextNode(' 默认样式 '));
+    row.appendChild(defaultStyleSelect('inline'));
+  }
   const l = document.createElement('label');
   l.textContent = '描述 ';
   const ta = document.createElement('textarea');
@@ -284,6 +288,8 @@ document.getElementById('c-new-mech').onclick = async () => {
   if (!await confirmDiscard()) return;
   const payload = {name: r.text, frame: MECH_FRAME_BY_LABEL[r.sel] || 'skill',
     text: '', badge: null, chars_per_line: 12, ...owner};
+  const inlineStyle = getDefaultStyle('inline');
+  if (inlineStyle !== 1) payload.inline_faction_style = inlineStyle;
   const resp = await fetch('/api/mechanisms', {method: 'POST',
     headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)});
   if (!resp.ok) { listErr(await parseErrorDetail(resp)); return; }

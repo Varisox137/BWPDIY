@@ -20,7 +20,7 @@ GUI 等级下拉 0 = 删 level 键）；rarity 全类型可缺省（缺省 = 无
 对齐 BWPro token 卡 rarity 须缺省）；非式神、非协战卡另可携带布尔 token（衍生卡自动编号号段标记）；
 式神另可携带可选 faction_style 派系样式
 （1/2/3，缺省 2）；卡牌与机制另可携带 inline_faction_style 内嵌派系样式
-（1/2/3，缺省 2）；各 stat 字段可带 <field>_color 数值变色（red/green/purple，缺省白）。
+（1/2/3，缺省 1）；各 stat 字段可带 <field>_color 数值变色（red/green/purple，缺省白）。
 """
 
 from __future__ import annotations

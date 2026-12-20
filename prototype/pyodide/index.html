@@ -26,7 +26,7 @@
       <div class="btnrow"><button id="new-card-work">新建卡牌</button><button id="new-mechanism-work">新建机制</button><button id="delete-work">删除作品</button></div>
       <label class="project-field">所属项目 <input id="project-name" maxlength="40" placeholder="默认项目"></label>
     </section>
-    <section id="artwork-panel"><h4 class="cat">本地卡图</h4><input id="artwork" type="file" accept=".png,.jpg,.jpeg,.webp"><div id="artwork-name" class="note">默认使用内置样图</div></section>
+    <section id="artwork-panel"><h4 class="cat">本地卡图</h4><input id="artwork" type="file" accept=".png,.jpg,.jpeg,.webp" hidden><button id="artwork-picker" type="button">选择文件</button><div id="artwork-name" class="note">默认使用内置样图</div></section>
     <details class="data-settings">
       <summary>数据与设置</summary>
       <div class="btnrow"><button id="export-draft">导出当前作品</button><button id="export-library">导出完整卡库</button><button id="import-draft">导入作品/卡库</button></div>
@@ -85,7 +85,7 @@
         <label>框品 <select data-card="frame_variant"><option value="norm">常规</option><option value="black">墨染</option><option value="blue">琉璃</option><option value="red">百炼</option></select></label>
         <label data-types="式神">派系样式 <select data-card="faction_style"><option>1</option><option>2</option><option>3</option></select></label>
         <div class="layout-mode-row"><label class="check"><input data-card="auto_layout" type="checkbox" checked> 自动排版</label><label id="text-font-size-row">描述文本字号 <input data-card="text_font_size" type="number" min="1" max="128" value="24"></label></div>
-        <label>内嵌派系样式 <select data-card="inline_faction_style"><option>1</option><option selected>2</option><option>3</option></select></label>
+        <label>内嵌派系样式 <select data-card="inline_faction_style"><option>1</option><option>2</option><option>3</option></select></label>
       </details>
       <h3>卡图参数</h3>
       <div class="number-grid"><label>偏移 X <input data-art="offset_x" type="number" value="0"></label><label>偏移 Y <input data-art="offset_y" type="number" value="0"></label><label>缩放 <input data-art="scale" type="number" min="0.01" step="0.01" value="1"></label><label>旋转角度 <input data-art="rotate" type="number" step="0.1" value="0"></label></div>
@@ -99,7 +99,7 @@
       <label>框体 <select data-mech="frame"><option value="invocation">灵咒</option><option value="skill">关键字</option><option value="seal">加护/蚀印</option></select></label>
       <label>每行字数 <input data-mech="chars_per_line" type="number" min="1" value="1"></label>
       <label>角标 <select data-mech="badge"><option value="">无</option><option value="bless">加护</option><option value="eclipse">蚀印</option></select></label>
-      <label>内嵌派系样式 <select data-mech="inline_faction_style"><option>1</option><option selected>2</option><option>3</option></select></label>
+      <label>内嵌派系样式 <select data-mech="inline_faction_style"><option>1</option><option>2</option><option>3</option></select></label>
       <label>机制描述 <textarea data-mech="text" placeholder="输入机制描述"></textarea></label>
       <div class="btnrow render-actions"><button class="render-button" data-kind="mechanism" disabled>合成机制框</button></div>
     </section>

@@ -572,6 +572,9 @@ document.querySelectorAll("#c-frame-variants .fv").forEach(button => {
 });
 document.querySelector('[data-card="frame_variant"]').addEventListener("change", syncCardFrameButtons);
 
+document.getElementById("artwork-picker").addEventListener("click", () => {
+  document.getElementById("artwork").click();
+});
 document.getElementById("artwork").addEventListener("change", async event => {
   const file = event.target.files[0];
   if (!file) return;

@@ -62,7 +62,7 @@ const BWPDiyMobile = (() => {
 
   function initializePrecisionControls() {
     const fineInput = document.getElementById("fine-adjustment");
-    const controls = [...document.querySelectorAll("[data-art], [data-portrait]")];
+    const controls = [...document.querySelectorAll('input[type="number"][data-art], input[type="number"][data-portrait]')];
     const updateSteps = () => {
       for (const input of controls) {
         const key = input.dataset.art || input.dataset.portrait;

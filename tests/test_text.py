@@ -395,7 +395,7 @@ def test_inline_faction_style_card_pipeline(assets_dir, monkeypatch):
             "shikigami": "山风", "description": "#hl"}
     render_card(card, assets_dir)
     render_card(dict(card, inline_faction_style=3), assets_dir)
-    assert "faction_red_2" in calls
+    assert "faction_red_1" in calls
     assert "faction_red_3" in calls
 
 

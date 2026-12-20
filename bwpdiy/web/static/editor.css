@@ -68,6 +68,15 @@ body { margin: 0; font-family: var(--ui-font); font-size: 13px; line-height: 1.5
   #b-form label { display: block; font-size: 12px; margin-top: 8px; }
   #b-form input[type="number"] { width: 92px; }
   #b-form .inline { display: inline-block; margin-right: 10px; }
+  #c-form input, #c-form select, #b-form input, #b-form select,
+  #l-props input, #l-props select, #l-cardprops input, #l-cardprops select { max-width: 100%; }
+  #c-form input[type="number"], #b-form input[type="number"],
+  #l-props input[type="number"], #l-cardprops input[type="number"] { min-width: 48px; }
+  #c-form input[type="text"], #l-props input, #l-cardprops input { min-width: 0; }
+  #c-form .art-row { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+  #c-form .art-row input[type="number"] { flex: 1 1 0; min-width: 48px; }
+  #c-form .faction-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+  #c-form .faction-row select { min-width: 36px; }
 
   /* ---- 布局设置 tab（沿用原 layout.html 样式约定） ---- */
   #l-sidebar, #l-props { width: 220px; padding: 8px; overflow-y: auto; background: #f3efe8; box-sizing: border-box; }

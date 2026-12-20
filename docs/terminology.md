@@ -16,7 +16,7 @@
 | 框品 | frame_variant | 常规 norm / 琉璃 blue / 墨染 black / 百炼 red；缺省 norm，全类型可用；影响牌框、稀有度回退和文字颜色 |
 | 等级标 | level_badge | 底座 base → 觉醒星 evolve（仅觉醒）→ 纯色圆 evolve_circle（仅觉醒）→ 勾玉 `level_{1,2,3}_<color>`；八色为 yellow/cyan/purple/red/blue/brown/greyblue/orange，缺省 yellow。布局为 `pos/star_offset/num_offset`，圆盘跟随星标 |
 | 稀有度标 | rarity_mark | N/R/SR/SSR；R/SR/SSR 按框品读专图，缺失回退常规版，N 始终读 `rarity/N.png`。N 与无稀有度仅扩展功能开放选择，隐藏控件不改数据 |
-| 派系标 | faction_mark | 红莲 red / 紫岩 purple / 青岚 blue / 苍叶 green / 无相；大标 `factions/<color>_{1,2,3}.png`，缺省样式 2；内嵌小标 `icons/faction_<color>_{1,2,3}.png`，逐条目 `inline_faction_style` 缺省 2 |
+| 派系标 | faction_mark | 红莲 red / 紫岩 purple / 青岚 blue / 苍叶 green / 无相；大标 `factions/<color>_{1,2,3}.png`，缺省样式 2；内嵌小标 `icons/faction_<color>_{1,2,3}.png`，逐条目 `inline_faction_style` 缺省 1 |
 | 数值标 | stat | 力量 power / 生命 health / 护甲 shield / 破甲 fragile / 幻境耐久 intensity；图标读 `stats/`。负护甲自动用破甲，变体 1/2 可选、缺省 2 |
 | 位图数字 | numbers | `numbers/<color>_<0–9/plus/minus>.png`，另有 `white_inf.png`；颜色 white/red/green/purple/orange，运行时 yellow 映射 orange。`font_size` 是单字目标高度，多位数按逐行墨迹最小水平间距 `font_size/20` 拼接，竖直中点对齐；原生缩放直接使用缩放后的字号，不重复放大间距；不使用程序渐变或描边，遗留 `stroke_width` 不绘制 |
 | 卡名 / 脚注 | name_text / footer | 卡名用田氏颜体大字库 2.0；脚注缺省为「所属式神-类型[/子类型]」，协战为「式神1×式神2-协战」，中立牌省略所属式神，式神回退卡名。两者按给定点居中 |
@@ -59,7 +59,7 @@
 | 引擎段 | 与 BWPro 对齐的卡牌字段；level/rarity 可缺省表示无等级/无稀有度，协战所属为 shikigami1/2，衍生物式神用 shikigami；衍生牌在新建时用 token 选定并默认无稀有度 |
 | 渲染段 | `artwork.images[]={path,offset_x,offset_y,scale,rotate}`，均可缺省；path 缺省为 `<id 或卡名>.png`。主要式神与幻境另有 portrait，单卡另有稀疏 layout |
 | 布局配置 | 统一读写 `$HOME/.bwpdiy/layout.json`；六类型按类型 × 框品解耦，单卡再稀疏覆盖。对局式神、幻境小图与机制为独立段，不参与六类型传播；布局页两类小卡均 2 倍显示 |
-| 扩展选项 | 「手动调整布局」控制布局页与单卡布局入口；「扩展功能」控制制作页对局临时状态、N/无稀有度、无等级、派系/内嵌派系样式及主要式神头像/幻境小图控件。关闭只隐藏控件，不清值 |
+| 扩展选项 | 「手动调整布局」控制布局页与单卡布局入口；「扩展功能」控制制作页对局临时状态、N/无稀有度、无等级、派系/内嵌派系样式及主要式神头像/幻境小图控件。关闭只隐藏控件，不清值；派系“默认样式”偏好仅存浏览器并用于新建作品 |
 
 ## 机制
 

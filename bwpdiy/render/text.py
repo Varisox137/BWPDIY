@@ -23,7 +23,7 @@ DP 不比较行宽，同质量结果沿用每行尽量填满的贪心路径；�
 图标处于行首/行尾时该侧无空格（空格只存在于同一行内的文字-图标相邻处，
 图标与图标相邻不加）。
 '#' 后跟两个英文字母才视为图标代码：未知代码 ValueError；其余 '#' 为字面字符。
-派系图标按条目 inline_faction_style 使用 _1/_2/_3（缺省 _2，icon_variant 不改变派系样式）。
+派系图标按条目 inline_faction_style 使用 _1/_2/_3（缺省 _1，icon_variant 不改变派系样式）。
 """
 
 import re
@@ -142,7 +142,7 @@ def _plain(items: list[tuple[str, str, bool]]) -> str:
 
 
 def _icon_image(code: str, lib: AssetLibrary, icon_variant: str | None,
-                inline_faction_style: int = 2) -> Image.Image:
+                inline_faction_style: int = 1) -> Image.Image:
     """图标原图按 alpha≥128 碰撞轮廓紧致裁剪（抗锯齿淡边缘不算墨迹，仿牌框阈值
     预处理）后，alpha_composite 透明扩展为容纳内容的最紧方形 box（保真源 alpha、
     内容居中，内嵌前预处理：图标占位恒为正方形）；派系图标按条目选择 1/2/3 样式。"""
@@ -166,7 +166,7 @@ def _icon_image(code: str, lib: AssetLibrary, icon_variant: str | None,
 
 def _icon_size(code: str, height: int, lib: AssetLibrary,
                icon_variant: str | None, scale: float = 1.0,
-               inline_faction_style: int = 2) -> tuple[int, int]:
+               inline_faction_style: int = 1) -> tuple[int, int]:
     """图标缩放目标尺寸：高=字号×scale（icon_scale 布局字段，缺省 1.0）；
     源图已预处理为方形，宽=高。"""
     h = max(1, round(height * scale))
@@ -175,7 +175,7 @@ def _icon_size(code: str, height: int, lib: AssetLibrary,
 
 def _icon_widths(items: list[tuple[str, str, bool]], font: ImageFont.FreeTypeFont,
                  lib: AssetLibrary, icon_variant: str | None,
-                 scale: float = 1.0, inline_faction_style: int = 2) -> dict[str, int]:
+                 scale: float = 1.0, inline_faction_style: int = 1) -> dict[str, int]:
     return {v: _icon_size(v, font.size, lib, icon_variant, scale, inline_faction_style)[0]
             for k, v, _ in items if k == "icon"}
 
@@ -538,7 +538,7 @@ def _layout_at_size(items: list[tuple[str, str, bool]], font: ImageFont.FreeType
                     region: dict, wrap: bool,
                     row_runs: dict | None = None, dy: float = 0,
                     lib: AssetLibrary | None = None, icon_variant: str | None = None,
-                    inline_faction_style: int = 2, aesthetic: bool = False,
+                    inline_faction_style: int = 1, aesthetic: bool = False,
                     wrap_cache: dict | None = None, allow_shift: bool = False,
                     lexicon=DEFAULT_LEXICON):
     """按给定字号在矩形区内排版，成功返回 [(行 item 列表, cx, cy)]，失败返回 None。
@@ -747,7 +747,7 @@ def _lines_collide_with_obstacle(lines, font, region, lib, icon_variant,
 
 def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
          row_runs: dict | None, icon_variant: str | None = None,
-         inline_faction_style: int = 2, text_layout: str = "smart",
+         inline_faction_style: int = 1, text_layout: str = "smart",
          obstacle_mask: Image.Image | None = None, semantic_terms=None):
     """字号尽可能大优先；同字号先比较行数，再比较语义与断行美观，小字号另设最低行数。"""
     if not items:
@@ -1001,7 +1001,7 @@ def draw_region(canvas: Image.Image, lib: AssetLibrary, text: str,
                 region: dict, obstacle_mask: Image.Image | None = None,
                 fill=TEXT_FILL, keyword_fill=None,
                 icon_variant: str | None = None,
-                inline_faction_style: int = 2, text_layout: str = "smart",
+                inline_faction_style: int = 1, text_layout: str = "smart",
                 text_font_size: int | None = None, semantic_terms=None) -> Image.Image:
     """排版并绘制文本。[[关键字]] 段用 keyword_fill 异色绘制（None 时与正文同色）；
     #xx 代码绘制为行内小图标；text_layout 口径同 fit_in_region。"""
@@ -1046,7 +1046,7 @@ def _draw_styled_line(out: Image.Image, line: list[tuple[str, str, bool]],
                       cx: float, cy: float, font: ImageFont.FreeTypeFont,
                       fill, keyword_fill, lib: AssetLibrary,
                       icon_variant: str | None, icon_scale: float = 1.0,
-                      inline_faction_style: int = 2) -> None:
+                      inline_faction_style: int = 1) -> None:
     """所有行按可见墨迹的水平紧边界居中，字符段用 anchor=lm 绘制；
     关键字段分段异色，图标项就地缩放粘贴（高=字号×icon_scale，竖直中心对齐行中心）。"""
     if not line:

@@ -201,8 +201,10 @@ textarea { line-height: 1.5; resize: vertical; }
 .fine-control { align-items: center; gap: 3px; color: #d9b96a; font-size: 12px; white-space: nowrap; }
 .fine-control input { min-height: 0; margin: 0; }
 .precision-label { position: relative; }
-.precision-stepper { display: inline-flex; gap: 2px; margin-left: 3px; vertical-align: middle; }
+.precision-stepper { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; margin-top: 6px; }
 .precision-button { width: 25px; min-width: 25px; height: 25px; min-height: 25px !important; padding: 0; box-sizing: border-box; touch-action: manipulation; user-select: none; }
+.precision-button:first-child { grid-column: 1; justify-self: center; }
+.precision-button:last-child { grid-column: 3; justify-self: center; }
 #c-form .precision-label input[type="number"] { width: 72px; }
 .preview-actions { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; }
 body[data-gesture-locked="true"] #c-preview, body[data-gesture-locked="true"] #b-preview { cursor: default; touch-action: pan-x pan-y; }
@@ -218,7 +220,7 @@ body.preview-modal-open { overflow: hidden; }
   .preview-collapsed .preview-body { display: none; }
   .syntax-tools { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 5px; }
   .syntax-tools button { flex: 0 0 auto; min-height: 38px; }
-  #c-form .precision-label input[type="number"] { width: calc(100% - 62px); }
+  #c-form .precision-label input[type="number"] { width: 100%; }
   .precision-button { width: 28px; min-width: 28px; height: 38px; }
 }
 

@@ -42,6 +42,15 @@ def test_editor_static_assets(client):
     assert client.get("/api/version").status_code == 200
 
 
+def test_number_inputs_leave_room_for_spinner_and_digits():
+    css = (Path(__file__).resolve().parent.parent /
+           "bwpdiy/web/static/editor.css").read_text(encoding="utf-8")
+    assert '#c-form input[type="number"] { width: 92px; }' in css
+    assert '#b-form input[type="number"] { width: 92px; }' in css
+    assert '#l-props input[type="number"] { width: 72px; }' in css
+    assert '#l-cardprops input[type="number"] { width: 72px; }' in css
+
+
 def test_idle_activity_tracks_requests(client, monkeypatch):
     """空闲统计：普通请求刷新活动时间；/api/update/check（前端 1min 自动轮询）不刷新。"""
     from bwpdiy import updater

@@ -2,7 +2,8 @@
 
 卡牌可选 smart/off（旧 wrap 为 smart 兼容别名）：smart 独立开头纯关键字短句，强制分段内动态规划换行；
 全局优先最大字号，20/16/12 及以下分别要求至少 4/5/6 行；同字号先选最少行数，再比较语义断行、断行美观与实际上下留白，
-随后保持字号和行数缩窄临时文本区，最后比较行宽均衡，不修改布局；off 仅显式分行，可指定字号。
+随后保持字号和行数缩窄临时文本区，最后比较行宽均衡，不修改布局；未被下角标收窄的行必须居中，收窄行允许最小平移。
+默认竖直位置不可行时，上移可行解优先于缩宽；常规候选均不可行时才额外搜索缩宽方案。off 仅显式分行，可指定字号。
 所有公开排版入口至少保留 4px 四边内边距。
 描述行间空白随实际字号取字高的 1/3；换行与水平居中按整行文字掩膜的最紧边界测宽，
 段内 advance/字距保持不变。
@@ -186,11 +187,27 @@ def _text_ink_bbox(font: ImageFont.FreeTypeFont, text: str):
 
 def _line_metrics(line: list[tuple[str, str, bool]], font: ImageFont.FreeTypeFont,
                   icon_w: dict[str, int]) -> tuple[float, float]:
+    if all(kind == "char" for kind, _, _ in line):
+        return _plain_line_metrics(font, "".join(value for _, value, _ in line))
+    return _cached_line_metrics(tuple(line), font, tuple(sorted(icon_w.items())))
+
+
+@lru_cache(maxsize=32768)
+def _plain_line_metrics(font: ImageFont.FreeTypeFont, text: str) -> tuple[float, float]:
+    bbox = _text_ink_bbox(font, text)
+    return (float(bbox[0]), float(bbox[2])) if bbox else (0.0, 0.0)
+
+
+@lru_cache(maxsize=8192)
+def _cached_line_metrics(line: tuple[tuple[str, str, bool], ...],
+                         font: ImageFont.FreeTypeFont,
+                         icon_widths: tuple[tuple[str, int], ...]) -> tuple[float, float]:
     """整行可见内容的水平紧边界，坐标相对于排版原点。
 
     字符段仍按 getlength 推进以保留字距与段内位置，但行首/行尾字框空白不计入
     可见宽度；图标按缩放后的方形占位计入，文字-图标间隙规则不变。
     """
+    icon_w = dict(icon_widths)
     spans = []
     x, run, prev = 0.0, "", None
     gap = font.size * _ICON_GAP_EM
@@ -412,7 +429,7 @@ def _wrap_paragraph_greedy(paragraph, start_y, span_at, lh, y_bottom, font, icon
 
 
 def _wrap_paragraph_dp(paragraph, start_y, span_at, lh, y_bottom, font, icon_w,
-                       semantic_points=frozenset(), aesthetic=False):
+                       semantic_points=frozenset(), aesthetic=False, width_cache=None):
     """逐行容量可变化时搜索最少行数；状态为 (下一 item, 已用行数)。"""
     legacy = _wrap_paragraph_greedy(
         paragraph, start_y, span_at, lh, y_bottom, font, icon_w, aesthetic)
@@ -429,7 +446,7 @@ def _wrap_paragraph_dp(paragraph, start_y, span_at, lh, y_bottom, font, icon_w,
         spans = {span_at(start_y + index * lh) for index in range(line_slots)}
         if len(spans) == 1:
             return legacy
-    widths = {}
+    widths = width_cache if width_cache is not None else {}
 
     def line_width(start, end):
         key = (start, end)
@@ -437,19 +454,14 @@ def _wrap_paragraph_dp(paragraph, start_y, span_at, lh, y_bottom, font, icon_w,
             widths[key] = _line_width(paragraph[start:end], font, icon_w)
         return widths[key]
 
-    def state_score(state):
-        path, semantic, symbol, split, icons, total, squares = state
-        return (-semantic, symbol, split, icons,
-                squares - total * total / len(path))
-
-    states = {(0, 0): ((), 0, 0, 0, 0, 0.0, 0.0)}
+    states = {(0, 0): ((), 0, 0, 0, 0, 0.0, 0.0, (0, 0, 0, 0, 0.0))}
     max_lines = len(legacy) if legacy is not None else line_slots
     for line_count in range(max_lines):
         for start in range(len(paragraph)):
             current = states.get((start, line_count))
             if current is None:
                 continue
-            path, semantic_breaks, symbol, split, icons, total, squares = current
+            path, semantic_breaks, symbol, split, icons, total, squares, _ = current
             y = start_y + line_count * lh
             if y + lh / 2 > y_bottom:
                 continue
@@ -473,20 +485,26 @@ def _wrap_paragraph_dp(paragraph, start_y, span_at, lh, y_bottom, font, icon_w,
                     split_add = (previous[2] and following[2]
                                  and not (following[0] == "char" and following[1] in _NO_LINE_END))
                     icon_add = following[0] == "icon"
+                next_path = path + ((start, end),)
+                next_total = total + width
+                next_squares = squares + width * width
+                score = (-(semantic_breaks + semantic), symbol + symbol_add,
+                         split + split_add, icons + icon_add,
+                         next_squares - next_total * next_total / len(next_path))
                 next_state = (
-                    path + ((start, end),), semantic_breaks + semantic,
+                    next_path, semantic_breaks + semantic,
                     symbol + symbol_add, split + split_add, icons + icon_add,
-                    total + width, squares + width * width,
+                    next_total, next_squares, score,
                 )
                 key = (end, line_count + 1)
                 previous = states.get(key)
-                if previous is None or state_score(next_state) < state_score(previous):
+                if previous is None or score < previous[-1]:
                     states[key] = next_state
     complete = [(line_count, state) for (end, line_count), state in states.items()
                 if end == len(paragraph) and line_count]
     if not complete:
         return legacy
-    _, best_state = min(complete, key=lambda item: (item[0], state_score(item[1])))
+    _, best_state = min(complete, key=lambda item: (item[0], item[1][-1]))
     path, semantic_breaks = best_state[:2]
     lines = [paragraph[start:end] for start, end in path]
     if legacy is not None and len(legacy) == len(lines):
@@ -518,7 +536,8 @@ def _layout_at_size(items: list[tuple[str, str, bool]], font: ImageFont.FreeType
                     region: dict, wrap: bool,
                     row_runs: dict | None = None, dy: float = 0,
                     lib: AssetLibrary | None = None, icon_variant: str | None = None,
-                    inline_faction_style: int = 1, aesthetic: bool = False):
+                    inline_faction_style: int = 1, aesthetic: bool = False,
+                    wrap_cache: dict | None = None):
     """按给定字号在矩形区内排版，成功返回 [(行 item 列表, cx, cy)]，失败返回 None。
 
     文本块（行数 × 行高）在区域内水平逐行居中、竖直整体居中：
@@ -539,6 +558,7 @@ def _layout_at_size(items: list[tuple[str, str, bool]], font: ImageFont.FreeType
     icon_w = (_icon_widths(items, font, lib, icon_variant, icon_scale, inline_faction_style)
               if lib is not None else {})
 
+    @lru_cache(maxsize=None)
     def span_at(y: float):
         span = (cx - half_w, cx + half_w)
         if row_runs:
@@ -564,6 +584,9 @@ def _layout_at_size(items: list[tuple[str, str, bool]], font: ImageFont.FreeType
 
     def wrap_from(y: float):
         """逐强制分段搜索最少行数；排不下（出底界/被封死）返回 None。"""
+        start_y = y
+        if wrap_cache is not None and start_y in wrap_cache:
+            return wrap_cache[start_y]
         lines: list[list] = []
         for index, paragraph in enumerate(paragraphs):
             if not paragraph and index == len(paragraphs) - 1:
@@ -572,11 +595,17 @@ def _layout_at_size(items: list[tuple[str, str, bool]], font: ImageFont.FreeType
                                if aesthetic else frozenset())
             segment = _wrap_paragraph_dp(
                 paragraph, y, span_at, lh, y_bottom, font, icon_w,
-                semantic_points=semantic_points, aesthetic=aesthetic)
+                semantic_points=semantic_points, aesthetic=aesthetic,
+                width_cache=(wrap_cache.setdefault(("widths", index), {})
+                             if wrap_cache is not None else None))
             if segment is None:
+                if wrap_cache is not None:
+                    wrap_cache[start_y] = None
                 return None
             lines.extend(segment)
             y += len(segment) * lh
+        if wrap_cache is not None:
+            wrap_cache[start_y] = lines
         return lines
 
     # 先自上而下排版定行数，再按行数竖直居中重排；居中改变了各行 y 带的
@@ -688,29 +717,49 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
     max_size, min_size = region["font_range"]
     acx = region["center"][0] + region.get("center_offset", [0, 0])[0]
 
-    def best_at_size(size, target_region=region, minimum_lines=1):
+    def best_at_size(size, target_region=region, minimum_lines=1, require_centered=True,
+                     include_shift=False):
         font = lib.font(target_region["font"], size)
-        max_dy = (int(_line_height(font, target_region.get("_line_gap")) / 2)
-                  if row_runs else 0)
+        lh = _line_height(font, target_region.get("_line_gap"))
+        max_dy = int(lh / 2) if row_runs else 0
+
+        def valid_centers(lines):
+            if not require_centered:
+                return True
+            cx, _ = target_region["center"]
+            half_w = target_region["width"] / 2
+            full_span = (cx - half_w, cx + half_w)
+            gap = target_region.get("obstacle_gap", 4)
+            for _, line_cx, y in lines:
+                span = (clamp_span_by_mask(full_span, y, lh / 2, row_runs, gap)
+                        if row_runs else full_span)
+                if span is not None and abs(span[1] - span[0] - target_region["width"]) < 1e-6:
+                    if abs(line_cx - acx) >= 1e-6:
+                        return False
+            return True
+
         best = None
+        wrap_cache = {}
         for dy in range(0, max_dy + 1):
             choices = []
             for candidate, keyword_first, index in candidates:
                 lines = _layout_at_size(candidate, font, target_region, target_region["wrap"], row_runs,
                                         dy=dy, lib=lib, icon_variant=icon_variant,
                                         inline_faction_style=inline_faction_style,
-                                        aesthetic=text_layout == "smart")
-                if (lines is not None and len(lines) >= minimum_lines
-                        and all(abs(cx - acx) < 1e-6 for _, cx, _ in lines)):
+                                        aesthetic=text_layout == "smart", wrap_cache=wrap_cache)
+                if lines is not None and len(lines) >= minimum_lines and valid_centers(lines):
                     score = _candidate_score(
                         lines, font, target_region, lib, icon_variant, inline_faction_style,
                         keyword_first, index)
-                    choices.append((score, lines))
+                    choices.append((score, lines, dy))
             if choices:
                 choice = min(choices, key=lambda choice: choice[0])
                 if best is None or choice[0] < best[0]:
                     best = choice
-        return (font, best[1]) if best is not None else None
+        if best is None:
+            return None
+        fitted = (font, best[1])
+        return (*fitted, best[2]) if include_shift else fitted
 
     def balanced(fitted, minimum_lines):
         """字号不变，先接受更少行数，再比较上下留白并缩窄临时文本区。"""
@@ -755,17 +804,44 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
             if len(lines) < 2:
                 return fitted
 
+    def narrowed_at_size(size, minimum_lines):
+        """默认宽度没有满足居中规则的解时搜索中间宽度；仅作为常规候选失败后的救援。"""
+        if best_at_size(size, minimum_lines=1, require_centered=False) is None:
+            return None
+        low, high = 1, int(region["width"]) - 1
+        best = None
+        while low <= high:
+            width = (low + high) // 2
+            trial = best_at_size(size, dict(region, width=width), minimum_lines)
+            if trial is not None:
+                best = trial
+                low = width + 1
+            elif best is None:
+                low = width + 1
+            else:
+                high = width - 1
+        return best
+
     if text_layout == "smart":
         for size in range(max_size, min_size - 1, -1):
             minimum_lines = _minimum_line_count(size)
-            fitted = best_at_size(size, minimum_lines=minimum_lines)
+            fitted = best_at_size(size, minimum_lines=minimum_lines, include_shift=True)
             if fitted is not None:
-                return balanced(fitted, minimum_lines)
+                result = fitted[:2]
+                return result if fitted[2] > 0 else balanced(result, minimum_lines)
         # 极小文本框可能没有任何满足最低行数的解；仍给出最大字号的可读结果。
         for size in range(max_size, min_size - 1, -1):
-            fitted = best_at_size(size)
+            fitted = best_at_size(size, include_shift=True)
             if fitted is not None:
-                return balanced(fitted, 1)
+                result = fitted[:2]
+                return result if fitted[2] > 0 else balanced(result, 1)
+        if row_runs:
+            for use_minimum in (True, False):
+                for size in range(max_size, min_size - 1, -1):
+                    minimum_lines = _minimum_line_count(size) if use_minimum else 1
+                    fitted = narrowed_at_size(size, minimum_lines)
+                    if fitted is not None:
+                        return balanced(fitted, minimum_lines)
         return None
 
     for size in range(max_size, min_size - 1, -1):

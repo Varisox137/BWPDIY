@@ -90,6 +90,13 @@ def test_initial_form_is_neutral_and_tutorial_last_step_has_no_next():
     assert "tutorialNext.hidden = tutorialStep === TUTORIAL_STEPS.length - 1;" in tutorial
 
 
+def test_online_number_inputs_leave_room_for_spinner_and_digits():
+    css = (PROTOTYPE_DIR / "style.css").read_text(encoding="utf-8")
+    assert '#c-form input[type="number"], #b-form input[type="number"] { width: 96px; }' in css
+    assert '#l-props input[type="number"] { width: 80px; }' in css
+    assert '#c-form .precision-label input[type="number"] { width: 72px; }' in css
+
+
 @pytest.mark.skipif(shutil.which("node") is None, reason="node 不可用")
 def test_online_editor_text_and_export_helpers():
     script = r"""

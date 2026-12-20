@@ -480,7 +480,7 @@ def test_fit_lifts_anchor_to_recenter_last_line(assets_dir):
 
 
 def test_fit_recenters_any_line_not_just_last(assets_dir):
-    """障碍挤偏任意行都不可接受；同字号更多行的全居中解优先于降字号。"""
+    """默认位置有行被挤偏时仍可上移寻找全居中解，同字号更多行解优先于降字号。"""
     lib = AssetLibrary(assets_dir)
     region = rect_region(100, 280, 400, 440)  # 中心 (250,360)
     mask = ink_mask([(340, 342, 400, 378)])   # 右侧中间墨迹块：只覆盖中间行的 y 带
@@ -971,3 +971,135 @@ def test_smart_layout_line_count_priority_can_move_wrapped_semantic_break(assets
     assert fitted is not None
     assert [line[0] for line in fitted[1]] == [
         "造成很很点", "伤害。增强：", "本回合你使", "用过法术牌。"]
+
+
+def test_smart_layout_reuses_repeated_line_measurements(assets_dir, monkeypatch):
+    """不同搜索阶段重复出现的相同行只测量一次，避免长文本反复调用字体光栅化。"""
+    from bwpdiy.render import text as text_module
+    lib = AssetLibrary(assets_dir)
+    font = lib.font("desc", 24)
+    items = text_module.parse_items("长文本缓存测宽甲乙丙丁")
+    original = text_module._text_ink_bbox
+    calls = 0
+
+    def counted(font, text):
+        nonlocal calls
+        calls += 1
+        return original(font, text)
+
+    monkeypatch.setattr(text_module, "_text_ink_bbox", counted)
+    first = text_module._line_width(items, font, {})
+    second = text_module._line_width(list(items), font, {})
+    assert second == first
+    assert calls == 1
+
+
+def test_smart_manual_break_allows_corner_shift_without_strong_fallback(assets_dir, monkeypatch):
+    """默认宽度的末行受角标影响时允许平移，不再为严格居中缩字号或异常强排。"""
+    import json
+    from pathlib import Path
+    from bwpdiy.render import pipeline
+    from bwpdiy.render.layout import get_type_layout
+
+    text = (
+        "进场和己方回合开始时，选择一个其他式神，为该式神对应牌手召唤#ll/#sm相同的"
+        "八叶的复制。离场时获得一张「镜化的碎片」。\n"
+        "本局游戏八叶召唤过八个不同#ll/#sm的复制时，依次重新召唤并令她们攻击敌方牌手。"
+    )
+    card = {
+        "type": "形态", "name": "八叶镜的彼端", "description": text,
+        "shikigami": "八叶", "level": 3, "rarity": "SSR", "power": 8, "health": 8,
+    }
+    lib = AssetLibrary(assets_dir)
+    layouts = json.loads(Path(
+        "bwpdiy/render/default_layout.json").read_text(encoding="utf-8"))
+    layout = get_type_layout(layouts, "形态")
+    frame_info = {}
+    pipeline._normalize_frame(lib.frame("form", "norm"), frame_info)
+    layout = pipeline._to_canvas_coords(layout, *frame_info["anchor"])
+    captured = {}
+
+    def capture(canvas, lib, text, region, **kwargs):
+        captured.update(region=region, kwargs=kwargs)
+        return canvas
+
+    monkeypatch.setattr(pipeline, "draw_region", capture)
+    pipeline._draw_static(
+        Image.new("RGBA", (512, 512), (0, 0, 0, 0)), layout, card, lib, "norm")
+    kwargs = captured["kwargs"]
+    fitted = fit_in_region(
+        text, captured["region"], lib,
+        obstacle_mask=kwargs["obstacle_mask"],
+        icon_variant=kwargs["icon_variant"], text_layout="smart",
+    )
+    assert fitted is not None
+    assert fitted[0].size == 13
+    assert len(fitted[1]) == 7
+    assert all(cx == pytest.approx(256) for _, cx, _ in fitted[1][:5])
+    assert all(cx < 256 for _, cx, _ in fitted[1][5:])
+
+
+def test_corner_shift_does_not_make_highlight_change_font_size(assets_dir, monkeypatch):
+    """仅末行受下角标影响时允许平移，高亮不应再间接改变最大可用字号。"""
+    import json
+    from pathlib import Path
+    from bwpdiy.render import pipeline
+    from bwpdiy.render.layout import get_type_layout
+
+    text = "[[贯通]]。\n对敌方牌手造成伤害时，将八尺琼曲玉结附于大岳丸。"
+    card = {
+        "type": "战斗", "name": "麓鸣·穿", "description": text,
+        "shikigami": "大岳丸", "level": 1, "rarity": "R", "power+": 1, "shield+": 0,
+    }
+    lib = AssetLibrary(assets_dir)
+    layouts = json.loads(Path(
+        "bwpdiy/render/default_layout.json").read_text(encoding="utf-8"))
+    layout = get_type_layout(layouts, "战斗")
+    frame_info = {}
+    pipeline._normalize_frame(lib.frame("combat", "norm"), frame_info)
+    layout = pipeline._to_canvas_coords(layout, *frame_info["anchor"])
+    captured = {}
+
+    def capture(canvas, lib, text, region, **kwargs):
+        captured.update(region=region, kwargs=kwargs)
+        return canvas
+
+    monkeypatch.setattr(pipeline, "draw_region", capture)
+    pipeline._draw_static(
+        Image.new("RGBA", (512, 512), (0, 0, 0, 0)), layout, card, lib, "norm")
+    kwargs = captured["kwargs"]
+
+    def fit(value):
+        return fit_in_region(
+            value, captured["region"], lib, obstacle_mask=kwargs["obstacle_mask"],
+            icon_variant=kwargs["icon_variant"], text_layout="smart")
+
+    plain = fit(text)
+    marked = fit(text.replace("八尺琼曲玉", "[[八尺琼曲玉]]"))
+    assert plain is not None and marked is not None
+    assert plain[0].size == marked[0].size == 24
+    anchor_x = captured["region"]["center"][0]
+    assert all(cx == pytest.approx(anchor_x) for _, cx, _ in plain[1][:-1])
+    assert plain[1][-1][1] > anchor_x
+
+
+def test_vertical_shift_precedes_narrowing_when_default_position_fails(assets_dir, monkeypatch):
+    """默认竖直位置不可行而上移已有同字号解时，不再用缩宽候选替换它。"""
+    from bwpdiy.render.text import _fit, parse_items
+    lib = AssetLibrary(assets_dir)
+    region = rect_region(0, 0, 200, 200, font_range=[24, 24])
+
+    def fake_layout(candidate, font, target_region, wrap, row_runs, dy=0, **kwargs):
+        if target_region["width"] == region["width"]:
+            if dy < 2:
+                return None
+            return [(candidate[:1], 100, 80), (candidate[1:], 100, 120)]
+        return [(candidate[:1], 100, 70), (candidate[1:], 100, 130)]
+
+    monkeypatch.setattr("bwpdiy.render.text._layout_at_size", fake_layout)
+    monkeypatch.setattr(
+        "bwpdiy.render.text._vertical_padding_delta",
+        lambda lines, font, region, *args: 10 if region["width"] == 200 else 0)
+    fitted = _fit(parse_items("甲乙"), region, lib, {0: ((0, 0),)}, text_layout="smart")
+    assert fitted is not None
+    assert [cy for _, _, cy in fitted[1]] == [80, 120]

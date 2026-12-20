@@ -45,7 +45,7 @@ body { margin: 0; font-family: var(--ui-font); font-size: 13px; line-height: 1.5
   #c-ask input, #c-ask select { width: 100%; margin: 4px 0; box-sizing: border-box; }
   #c-form label { display: block; font-size: 12px; margin-top: 8px; }
   #c-form input[type="text"] { width: 150px; }
-  #c-form input[type="number"] { width: 75px; }
+  #c-form input[type="number"] { width: 92px; }
   #c-form textarea { width: 100%; height: 110px; font-size: 12px; box-sizing: border-box; }
   #c-form .readonly { color: #666; font-size: 12px; margin-top: 4px; }
   #c-form-errors { color: #c0392b; font-size: 12px; white-space: pre-line; margin-top: 8px; }
@@ -66,7 +66,7 @@ body { margin: 0; font-family: var(--ui-font); font-size: 13px; line-height: 1.5
   #b-btn-reset { margin: 6px 0; font-size: 12px; }
   #b-form h4 { margin: 10px 0 4px; font-size: 12px; color: #61563f; }
   #b-form label { display: block; font-size: 12px; margin-top: 8px; }
-  #b-form input[type="number"] { width: 75px; }
+  #b-form input[type="number"] { width: 92px; }
   #b-form .inline { display: inline-block; margin-right: 10px; }
 
   /* ---- 布局设置 tab（沿用原 layout.html 样式约定） ---- */
@@ -78,11 +78,11 @@ body { margin: 0; font-family: var(--ui-font); font-size: 13px; line-height: 1.5
   .tab.active { background: #d9b96a; }
   #l-props label { display: block; font-size: 12px; margin-top: 6px; }
   #l-props input, #l-props select { width: 90px; }
-  #l-props input[type="number"] { width: 45px; }
+  #l-props input[type="number"] { width: 72px; }
   #l-cardprops label { display: block; font-size: 12px; margin-top: 4px; }
   #l-cardprops label.inline { display: inline-block; margin-right: 10px; }
   #l-cardprops input { width: 100px; }
-  #l-cardprops input[type="number"] { width: 50px; }
+  #l-cardprops input[type="number"] { width: 72px; }
   #l-cardprops textarea { width: 195px; height: 64px; font-size: 12px; }
   .note { font-size: 11px; color: #777; }
   #c-backup-actions { padding-top: 8px; border-top: 1px solid var(--ui-border); margin-top: 12px; }

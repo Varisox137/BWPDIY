@@ -2,7 +2,7 @@
 
 卡牌可选 smart/off（旧 wrap 为 smart 兼容别名）：smart 独立开头纯关键字短句，强制分段内动态规划换行；
 全局优先最大字号，字号逐号递减、不使用二分，20/16/12 及以下分别要求至少 4/5/6 行；同字号先选最少行数，再比较语义断行、断行美观与实际上下留白；
-DP 不比较行宽，同质量结果沿用每行尽量填满的贪心路径。
+DP 不比较行宽，同质量结果沿用每行尽量填满的贪心路径；同字号同行数时以领域词典最长匹配的拆词数作为软罚项。
 随后仅在极端短行时从原宽逐像素缩窄临时文本区，首个最短行/最长行的实际可见宽度比达到 0.5 的结果即停止，不使用二分，不修改布局。
 所有行必须居中；最终按文字与角标各自实际非透明像素检测遮挡，不使用行矩形或组件矩形判定。
 默认竖直位置不可行时，上移可行解优先于缩宽；常规候选均不可行时才额外搜索缩宽方案。off 仅显式分行，可指定字号。
@@ -33,6 +33,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 from bwpdiy.render.assets import AssetLibrary
 from bwpdiy.render.geometry import clamp_span_by_mask, mask_row_runs
+from bwpdiy.render.semantic import DEFAULT_LEXICON, SemanticLexicon
 
 # 文字颜色按框品（取色来源见 T1 资产报告：文字位图不透明像素主色）：
 # name 卡名 / footer 脚注 / desc 描述
@@ -380,9 +381,9 @@ def _starts_with_closing_punctuation(item):
     return item[0] == "char" and item[1] in _NO_LINE_START
 
 
-def _wrap_path_score(lines, semantic_breaks, aesthetic):
+def _wrap_path_score(lines, semantic_breaks, aesthetic, word_splits=0):
     penalties = _break_penalties(lines) if aesthetic else (0, 0, 0, 0)
-    return -semantic_breaks, *penalties
+    return -semantic_breaks, *penalties, word_splits
 
 
 def _wrap_paragraph_greedy(paragraph, start_y, span_at, lh, y_bottom, font, icon_w,
@@ -428,7 +429,8 @@ def _wrap_paragraph_greedy(paragraph, start_y, span_at, lh, y_bottom, font, icon
 
 
 def _wrap_paragraph_dp(paragraph, start_y, span_at, lh, y_bottom, font, icon_w,
-                       semantic_points=frozenset(), aesthetic=False, width_cache=None):
+                       semantic_points=frozenset(), aesthetic=False, width_cache=None,
+                       lexicon=DEFAULT_LEXICON):
     """逐行容量可变化时搜索最少行数；状态为 (下一 item, 已用行数)。"""
     legacy = _wrap_paragraph_greedy(
         paragraph, start_y, span_at, lh, y_bottom, font, icon_w, aesthetic)
@@ -440,8 +442,12 @@ def _wrap_paragraph_dp(paragraph, start_y, span_at, lh, y_bottom, font, icon_w,
                 break
     if not paragraph or (legacy is not None and len(legacy) == 1):
         return legacy
+    word_points = (lexicon.split_points(paragraph)
+                   if aesthetic and lexicon is not None else frozenset())
+    legacy_words = (lexicon.count_line_splits(legacy)
+                    if aesthetic and lexicon is not None and legacy is not None else 0)
     line_slots = max(1, int((y_bottom - start_y + lh / 2) / lh + 1e-6))
-    if not semantic_points:
+    if not semantic_points and legacy_words == 0:
         spans = {span_at(start_y + index * lh) for index in range(line_slots)}
         if len(spans) == 1:
             return legacy
@@ -453,14 +459,14 @@ def _wrap_paragraph_dp(paragraph, start_y, span_at, lh, y_bottom, font, icon_w,
             widths[key] = _line_width(paragraph[start:end], font, icon_w)
         return widths[key]
 
-    states = {(0, 0): ((), 0, 0, 0, 0, (0, 0, 0, 0))}
+    states = {(0, 0): ((), 0, 0, 0, 0, 0, (0, 0, 0, 0, 0))}
     max_lines = len(legacy) if legacy is not None else line_slots
     for line_count in range(max_lines):
         for start in range(len(paragraph)):
             current = states.get((start, line_count))
             if current is None:
                 continue
-            path, semantic_breaks, symbol, split, icons, _ = current
+            path, semantic_breaks, symbol, split, icons, words, _ = current
             y = start_y + line_count * lh
             if y + lh / 2 > y_bottom:
                 continue
@@ -484,12 +490,14 @@ def _wrap_paragraph_dp(paragraph, start_y, span_at, lh, y_bottom, font, icon_w,
                     split_add = (previous[2] and following[2]
                                  and not (following[0] == "char" and following[1] in _NO_LINE_END))
                     icon_add = following[0] == "icon"
+                word_add = bool(path and start in word_points)
                 next_path = path + ((start, end),)
                 score = (-(semantic_breaks + semantic), symbol + symbol_add,
-                         split + split_add, icons + icon_add)
+                         split + split_add, icons + icon_add, words + word_add)
                 next_state = (
                     next_path, semantic_breaks + semantic,
-                    symbol + symbol_add, split + split_add, icons + icon_add, score,
+                    symbol + symbol_add, split + split_add, icons + icon_add,
+                    words + word_add, score,
                 )
                 key = (end, line_count + 1)
                 previous = states.get(key)
@@ -513,8 +521,8 @@ def _wrap_paragraph_dp(paragraph, start_y, span_at, lh, y_bottom, font, icon_w,
                 >= _AUTO_BREAK_MIN_FILL * (span_at(start_y + index * lh)[1]
                                            - span_at(start_y + index * lh)[0]))
             for index, (start, end) in enumerate(legacy_path[:-1]))
-        legacy_score = _wrap_path_score(legacy, legacy_semantic, aesthetic)
-        dp_score = _wrap_path_score(lines, semantic_breaks, aesthetic)
+        legacy_score = _wrap_path_score(legacy, legacy_semantic, aesthetic, legacy_words)
+        dp_score = _wrap_path_score(lines, semantic_breaks, aesthetic, best_state[5])
         if legacy_score <= dp_score:
             lines = legacy
     return lines
@@ -531,7 +539,8 @@ def _layout_at_size(items: list[tuple[str, str, bool]], font: ImageFont.FreeType
                     row_runs: dict | None = None, dy: float = 0,
                     lib: AssetLibrary | None = None, icon_variant: str | None = None,
                     inline_faction_style: int = 1, aesthetic: bool = False,
-                    wrap_cache: dict | None = None, allow_shift: bool = False):
+                    wrap_cache: dict | None = None, allow_shift: bool = False,
+                    lexicon=DEFAULT_LEXICON):
     """按给定字号在矩形区内排版，成功返回 [(行 item 列表, cx, cy)]，失败返回 None。
 
     文本块（行数 × 行高）在区域内水平逐行居中、竖直整体居中：
@@ -592,7 +601,7 @@ def _layout_at_size(items: list[tuple[str, str, bool]], font: ImageFont.FreeType
                 paragraph, y, span_at, lh, y_bottom, font, icon_w,
                 semantic_points=semantic_points, aesthetic=aesthetic,
                 width_cache=(wrap_cache.setdefault(("widths", index), {})
-                             if wrap_cache is not None else None))
+                             if wrap_cache is not None else None), lexicon=lexicon)
             if segment is None:
                 if wrap_cache is not None:
                     wrap_cache[start_y] = None
@@ -668,7 +677,7 @@ def _vertical_padding_delta(lines, font, region, lib,
 
 
 def _candidate_score(lines, font, region, lib, icon_variant, inline_faction_style,
-                     keyword_first, candidate_index):
+                     keyword_first, candidate_index, lexicon=DEFAULT_LEXICON):
     """同字号/锚点下：少行、语义与断行美观、上下留白优先，再比较行宽均衡。"""
     scored = lines[1:] if keyword_first and len(lines) > 1 else lines
     all_items = [item for line, _, _ in scored for item in line]
@@ -678,13 +687,16 @@ def _candidate_score(lines, font, region, lib, icon_variant, inline_faction_styl
     widths = [_line_width(line, font, icon_w) for line, _, _ in scored]
     mean = sum(widths) / len(widths) if widths else 0.0
     imbalance = sum((width - mean) ** 2 for width in widths)
-    penalties = _break_penalties([line for line, _, _ in lines])
+    plain_lines = [line for line, _, _ in lines]
+    penalties = _break_penalties(plain_lines)
+    word_splits = lexicon.count_line_splits(plain_lines) if lexicon is not None else 0
     semantic_breaks = sum(
         any(_plain(line).startswith(label) for label in _CONDITION_LABELS)
         for line, _, _ in scored[1:])
     vertical_delta = _vertical_padding_delta(
         lines, font, region, lib, icon_variant, inline_faction_style)
-    return len(lines), -semantic_breaks, *penalties, vertical_delta, imbalance, candidate_index
+    return (len(lines), -semantic_breaks, *penalties, word_splits,
+            vertical_delta, imbalance, candidate_index)
 
 
 def _minimum_line_count(size: int) -> int:
@@ -736,10 +748,11 @@ def _lines_collide_with_obstacle(lines, font, region, lib, icon_variant,
 def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
          row_runs: dict | None, icon_variant: str | None = None,
          inline_faction_style: int = 1, text_layout: str = "smart",
-         obstacle_mask: Image.Image | None = None):
+         obstacle_mask: Image.Image | None = None, semantic_terms=None):
     """字号尽可能大优先；同字号先比较行数，再比较语义与断行美观，小字号另设最低行数。"""
     if not items:
         return None
+    lexicon = DEFAULT_LEXICON if semantic_terms is None else SemanticLexicon(semantic_terms)
     if text_layout == "smart":
         items, keyword_first = _separate_leading_keywords(items)
     else:
@@ -751,7 +764,8 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
     collision_cache = {}
 
     def best_at_size(size, target_region=region, minimum_lines=1, include_shift=False,
-                     pixel_path=True, probe_shift=False):
+                     pixel_path=True, probe_shift=False, use_semantics=True):
+        active_lexicon = lexicon if use_semantics else None
         font = lib.font(target_region["font"], size)
         lh = _line_height(font, target_region.get("_line_gap"))
         max_dy = int(lh / 2) if row_runs else 0
@@ -775,7 +789,7 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
                         inline_faction_style=inline_faction_style,
                         aesthetic=text_layout == "smart",
                         wrap_cache=wrap_caches[active_runs is not None],
-                        allow_shift=probe_shift)
+                        allow_shift=probe_shift, lexicon=active_lexicon)
                     if (lines is None or len(lines) < minimum_lines
                             or not valid_centers(lines)):
                         continue
@@ -795,13 +809,16 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
                             continue
                     score = _candidate_score(
                         lines, font, target_region, lib, icon_variant, inline_faction_style,
-                        keyword_first, index)
+                        keyword_first, index, active_lexicon)
                     choices.append((score, lines, dy))
             if choices:
                 choice = min(choices, key=lambda choice: choice[0])
                 if best is None or choice[0] < best[0]:
                     best = choice
         if best is None:
+            if use_semantics:
+                return best_at_size(size, target_region, minimum_lines, include_shift,
+                                    pixel_path, probe_shift, False)
             return None
         fitted = (font, best[1])
         return (*fitted, best[2]) if include_shift else fitted
@@ -812,7 +829,7 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
             candidate_font, candidate_lines = candidate
             return _candidate_score(
                 candidate_lines, candidate_font, region, lib, icon_variant,
-                inline_faction_style, keyword_first, 0)[1:-2]
+                inline_faction_style, keyword_first, 0, lexicon)[1:-2]
 
         def short_line_ratio(candidate):
             candidate_font, candidate_lines = candidate
@@ -919,7 +936,7 @@ def _explicit_layout(items, region, lib, font_size=None):
 def fit_in_region(text: str, region: dict, lib: AssetLibrary,
                   obstacle_mask: Image.Image | None = None,
                   icon_variant: str | None = None, text_layout: str = "smart",
-                  text_font_size: int | None = None):
+                  text_font_size: int | None = None, semantic_terms=None):
     """按 text_layout 排版，返回 (font, [(行文本, cx, cy)])；适配失败返回 None。
 
     smart 为默认智能排版；旧 wrap 作为 smart 别名保留；off 仅显式分行且不缩字号，
@@ -937,7 +954,8 @@ def fit_in_region(text: str, region: dict, lib: AssetLibrary,
     else:
         row_runs = mask_row_runs(obstacle_mask) if obstacle_mask is not None else None
         fitted = _fit(items, region, lib, row_runs, icon_variant,
-                      text_layout=text_layout, obstacle_mask=obstacle_mask)
+                      text_layout=text_layout, obstacle_mask=obstacle_mask,
+                      semantic_terms=semantic_terms)
     if fitted is None:
         return None
     font, lines = fitted
@@ -949,7 +967,7 @@ def draw_region(canvas: Image.Image, lib: AssetLibrary, text: str,
                 fill=TEXT_FILL, keyword_fill=None,
                 icon_variant: str | None = None,
                 inline_faction_style: int = 1, text_layout: str = "smart",
-                text_font_size: int | None = None) -> Image.Image:
+                text_font_size: int | None = None, semantic_terms=None) -> Image.Image:
     """排版并绘制文本。[[关键字]] 段用 keyword_fill 异色绘制（None 时与正文同色）；
     #xx 代码绘制为行内小图标；text_layout 口径同 fit_in_region。"""
     if text_layout not in TEXT_LAYOUT_MODES:
@@ -964,7 +982,8 @@ def draw_region(canvas: Image.Image, lib: AssetLibrary, text: str,
     else:
         row_runs = mask_row_runs(obstacle_mask) if obstacle_mask is not None else None
         fitted = _fit(items, region, lib, row_runs, icon_variant, inline_faction_style,
-                      text_layout, obstacle_mask=obstacle_mask)
+                      text_layout, obstacle_mask=obstacle_mask,
+                      semantic_terms=semantic_terms)
     if fitted is None:
         font = lib.font(region["font"], region["font_range"][1])
         lines = _layout_at_size(items, font, region, region["wrap"], row_runs,

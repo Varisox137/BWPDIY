@@ -7,6 +7,14 @@ from bwpdiy.render.assets import AssetLibrary
 from bwpdiy.render.text import TEXT_FILL, draw_region, fit_in_region
 
 
+def test_semantic_tokenizer_includes_shikigami_and_domain_words():
+    from bwpdiy.render.semantic import tokenize_text
+    assert tokenize_text("独眼小僧受到敌方式神的战斗伤害") == [
+        "独眼小僧", "受到", "敌方", "式神", "的", "战斗", "伤害",
+    ]
+    assert tokenize_text("幽魂形态出击")[0] == "幽魂形态"
+
+
 def _wrapped_plain(lib, text, width_text="甲乙"):
     from bwpdiy.render.text import _layout_at_size, _plain, parse_items
     font = lib.font("desc", 36)
@@ -113,7 +121,7 @@ def test_smart_narrowing_uses_first_qualifying_width_from_original(assets_dir):
     font, lines = fit_in_region(text, region, lib, text_layout="smart")
     assert font.size == 24
     assert [line for line, _, _ in lines] == [
-        "增强：你每有一个", "气绝的式神，此牌", "便获得1。",
+        "增强：你每", "有一个气绝的式神，", "此牌便获得1。",
     ]
 
 
@@ -502,6 +510,45 @@ def test_smart_dp_replans_when_row_widths_change(assets_dir, monkeypatch):
     ]
 
 
+def test_semantic_line_break_prefers_complete_words(assets_dir, monkeypatch):
+    """同字号同行数且不遮挡时，避免拆开“敌方/式神”等领域词。"""
+    import json
+    from pathlib import Path
+    from bwpdiy.render import pipeline
+    from bwpdiy.render.layout import get_type_layout
+    text = "当独眼小僧受到敌方式神的战斗伤害时，[[投射]]：造成2点伤害。"
+    card = {"type": "式神", "name": "独眼小僧", "description": text,
+            "shikigami": "独眼小僧", "faction": "紫岩", "power": 0, "health": 6}
+    lib = AssetLibrary(assets_dir)
+    layouts = json.loads(Path(
+        "bwpdiy/render/default_layout.json").read_text(encoding="utf-8"))
+    layout = get_type_layout(layouts, "式神", "black")
+    frame_info = {}
+    pipeline._normalize_frame(lib.frame("form", "black"), frame_info)
+    layout = pipeline._to_canvas_coords(layout, *frame_info["anchor"])
+    captured = {}
+
+    def capture(canvas, lib, text, region, **kwargs):
+        captured.update(region=region, kwargs=kwargs)
+        return canvas
+
+    monkeypatch.setattr(pipeline, "draw_region", capture)
+    pipeline._draw_static(
+        Image.new("RGBA", (512, 512), (0, 0, 0, 0)), layout, card, lib, "black")
+    kwargs = captured["kwargs"]
+    fitted = fit_in_region(
+        text, captured["region"], lib, obstacle_mask=kwargs["obstacle_mask"],
+        icon_variant=kwargs["icon_variant"], text_layout="smart")
+    assert fitted is not None
+    assert fitted[0].size == 24
+    assert [line[0] for line in fitted[1]] == [
+        "当独眼小僧受到敌方", "式神的战斗伤害时，", "投射：造成2点伤害。",
+    ]
+    region = captured["region"]
+    anchor_x = region["center"][0] + region.get("center_offset", [0, 0])[0]
+    assert all(cx == pytest.approx(anchor_x) for _, cx, _ in fitted[1])
+
+
 def test_smart_dp_finds_larger_font_with_original_manual_paragraphs(assets_dir, monkeypatch):
     """分段重排应利用大字号六行解，不再退回小字号五行。"""
     import json
@@ -682,8 +729,8 @@ def test_smart_manual_break_keeps_every_line_centered(assets_dir, monkeypatch):
     assert all(cx == pytest.approx(256) for _, cx, _ in fitted[1])
 
 
-def test_highlight_does_not_change_layout_with_corner_obstacles(assets_dir, monkeypatch):
-    """下角标掩膜存在时，高亮只改变颜色，不影响字号、换行与位置。"""
+def test_highlight_does_not_reduce_font_with_corner_obstacles(assets_dir, monkeypatch):
+    """高亮可参与防拆词，但不应因此降低字号或增加行数。"""
     import json
     from pathlib import Path
     from bwpdiy.render import pipeline
@@ -721,7 +768,9 @@ def test_highlight_does_not_change_layout_with_corner_obstacles(assets_dir, monk
     marked = fit(text.replace("八尺琼曲玉", "[[八尺琼曲玉]]"))
     assert plain is not None and marked is not None
     assert plain[0].size == marked[0].size == 24
-    assert plain[1] == marked[1]
+    assert len(plain[1]) == len(marked[1]) == 4
+    anchor_x = captured["region"]["center"][0]
+    assert all(cx == pytest.approx(anchor_x) for _, cx, _ in plain[1] + marked[1])
 
 
 def test_vertical_shift_precedes_narrowing_when_default_position_fails(assets_dir, monkeypatch):

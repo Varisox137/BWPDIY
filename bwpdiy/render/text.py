@@ -3,7 +3,7 @@
 卡牌可选 smart/off（旧 wrap 为 smart 兼容别名）：smart 独立开头纯关键字短句，强制分段内动态规划换行；
 全局优先最大字号，字号逐号递减、不使用二分，20/16/12 及以下分别要求至少 4/5/6 行；同字号先选最少行数，再比较语义断行、断行美观与实际上下留白；
 DP 不比较行宽，同质量结果沿用每行尽量填满的贪心路径；同字号同行数时以领域词典最长匹配的拆词数作为软罚项。
-随后仅在极端短行时从原宽逐像素缩窄临时文本区，首个最短行/最长行的实际可见宽度比达到 0.5 的结果即停止，不使用二分，不修改布局。
+末行过短时仅缩短倒数第二行并把末尾内容移入末行，首个末行/倒数第二行实际可见宽度比达到 0.5 的结果即停止；其余行、字号和行数不变，不修改布局。
 所有行必须居中；最终按文字与角标各自实际非透明像素检测遮挡，不使用行矩形或组件矩形判定。
 默认竖直位置不可行时，上移可行解优先于缩宽；常规候选均不可行时才额外搜索缩宽方案。off 仅显式分行，可指定字号。
 所有公开排版入口至少保留 4px 四边内边距。
@@ -823,52 +823,58 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
         fitted = (font, best[1])
         return (*fitted, best[2]) if include_shift else fitted
 
-    def balanced(fitted, minimum_lines):
-        """字号不变，仅为消除极端短行缩宽；最短行达到最长行一半即停止。"""
-        def quality(candidate):
-            candidate_font, candidate_lines = candidate
+    def balanced(fitted):
+        """仅缩短倒数第二行并扩充末行，直至末行/前行可见宽度比达到一半。"""
+        font, lines = fitted
+        if text_layout != "smart" or len(lines) < 2 or (keyword_first and len(lines) == 2):
+            return fitted
+        before, after = lines[-2][0], lines[-1][0]
+        combined = before + after
+        if not before or list(items[-len(combined):]) != combined:
+            return fitted
+        icon_w = _icon_widths(combined, font, lib, icon_variant,
+                              region.get("icon_scale", 1.0), inline_faction_style)
+
+        def ratio(candidate_lines):
+            previous_width = _line_width(candidate_lines[-2][0], font, icon_w)
+            last_width = _line_width(candidate_lines[-1][0], font, icon_w)
+            return last_width / previous_width if previous_width else 1.0
+
+        def quality(candidate_lines):
             return _candidate_score(
-                candidate_lines, candidate_font, region, lib, icon_variant,
+                candidate_lines, font, region, lib, icon_variant,
                 inline_faction_style, keyword_first, 0, lexicon)[1:-2]
 
-        def short_line_ratio(candidate):
-            candidate_font, candidate_lines = candidate
-            scored = (candidate_lines[1:]
-                      if keyword_first and len(candidate_lines) > 1 else candidate_lines)
-            all_items = [item for line, _, _ in scored for item in line]
-            icon_w = _icon_widths(all_items, candidate_font, lib, icon_variant,
-                                  region.get("icon_scale", 1.0), inline_faction_style)
-            widths = [width for line, _, _ in scored
-                      if (width := _line_width(line, candidate_font, icon_w)) > 0]
-            return min(widths) / max(widths) if widths else 1.0
-
-        font, lines = fitted
-        if text_layout != "smart" or len(lines) < 2 or short_line_ratio(fitted) >= 0.5:
+        base_quality = quality(lines)
+        best = fitted
+        best_ratio = ratio(lines)
+        if best_ratio >= 0.5:
             return fitted
-        while True:
-            best = fitted
-            base_quality = quality(fitted)
-            fewer = None
-            for width in range(int(region["width"]) - 1, 0, -1):
-                trial = best_at_size(font.size, dict(region, width=width))
-                if trial is None:
-                    continue
-                if minimum_lines <= len(trial[1]) < len(lines):
-                    if short_line_ratio(trial) >= 0.5:
-                        return trial
-                    fewer = trial
-                    break
-                if len(trial[1]) == len(lines) and quality(trial) <= base_quality:
-                    best = trial
-                    base_quality = quality(best)
-                    if short_line_ratio(trial) >= 0.5:
-                        return trial
-            if fewer is None:
-                return best
-            fitted = fewer
-            lines = fewer[1]
-            if len(lines) < 2:
-                return fitted
+        for cut in range(len(before) - 1, 0, -1):
+            new_before, moved = before[:cut], before[cut:]
+            new_after = moved + after
+            if _starts_with_closing_punctuation(new_after[0]):
+                continue
+            candidate_lines = lines[:-2] + [
+                (new_before, lines[-2][1], lines[-2][2]),
+                (new_after, lines[-1][1], lines[-1][2]),
+            ]
+            if any(_line_width(line, font, icon_w) > region["width"]
+                   for line, _, _ in candidate_lines[-2:]):
+                continue
+            if quality(candidate_lines) > base_quality:
+                continue
+            if (obstacle_mask is not None and _lines_collide_with_obstacle(
+                    candidate_lines[-2:], font, region, lib, icon_variant,
+                    inline_faction_style, obstacle_mask)):
+                continue
+            candidate_ratio = ratio(candidate_lines)
+            candidate = (font, candidate_lines)
+            if candidate_ratio >= 0.5:
+                return candidate
+            if candidate_ratio > best_ratio:
+                best, best_ratio = candidate, candidate_ratio
+        return best
 
     def narrowed_at_size(size, minimum_lines):
         """默认宽度无居中解时逐像素缩宽救援，采用首个可行宽度。"""
@@ -887,20 +893,20 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
             fitted = best_at_size(size, minimum_lines=minimum_lines, include_shift=True)
             if fitted is not None:
                 result = fitted[:2]
-                return result if fitted[2] > 0 else balanced(result, minimum_lines)
+                return result if fitted[2] > 0 else balanced(result)
         # 极小文本框可能没有任何满足最低行数的解；仍给出最大字号的可读结果。
         for size in range(max_size, min_size - 1, -1):
             fitted = best_at_size(size, include_shift=True)
             if fitted is not None:
                 result = fitted[:2]
-                return result if fitted[2] > 0 else balanced(result, 1)
+                return result if fitted[2] > 0 else balanced(result)
         if row_runs:
             for use_minimum in (True, False):
                 for size in range(max_size, min_size - 1, -1):
                     minimum_lines = _minimum_line_count(size) if use_minimum else 1
                     fitted = narrowed_at_size(size, minimum_lines)
                     if fitted is not None:
-                        return balanced(fitted, minimum_lines)
+                        return balanced(fitted)
         return None
 
     for size in range(max_size, min_size - 1, -1):

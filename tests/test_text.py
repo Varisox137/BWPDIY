@@ -113,15 +113,26 @@ def test_smart_narrowing_stops_when_shortest_line_reaches_half_longest(assets_di
     assert [line for line, _, _ in lines] == ["甲乙丙丁戊己", "庚辛壬癸"]
 
 
-def test_smart_narrowing_uses_first_qualifying_width_from_original(assets_dir):
-    """从原宽向下搜索，在首个达到 0.5 的宽度停止，而非接受二分途中的更窄解。"""
+def test_smart_narrowing_only_changes_penultimate_line(assets_dir):
+    """仅缩短倒数第二行并扩充末行，前面的行保持最大填充结果。"""
     lib = AssetLibrary(assets_dir)
     region = rect_region(100, 100, 350, 225, font_range=[24, 24])
     text = "[[增强]]：你每有一个气绝的式神，此牌便获得1#ll。"
     font, lines = fit_in_region(text, region, lib, text_layout="smart")
     assert font.size == 24
     assert [line for line, _, _ in lines] == [
-        "增强：你每", "有一个气绝的式神，", "此牌便获得1。",
+        "增强：你每有一个气绝", "的式神，此牌便", "获得1。",
+    ]
+
+
+def test_last_line_balancing_keeps_round_end_phrase(assets_dir):
+    lib = AssetLibrary(assets_dir)
+    region = rect_region(100, 100, 350, 225, font_range=[24, 24])
+    fitted = fit_in_region("每个回合结束时，恢复全部#sm。", region, lib)
+    assert fitted is not None
+    assert fitted[0].size == 24
+    assert [line for line, _, _ in fitted[1]] == [
+        "每个回合结束时，", "恢复全部。",
     ]
 
 

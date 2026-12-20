@@ -56,4 +56,4 @@
 - 测试：`PYTHONIOENCODING=utf-8 ./.venv/Scripts/python.exe -m pytest -q`；优先跑受影响测试，发布前全量。保留独立行为、安全、兼容、原子写与竞态覆盖，不恢复重复渲染矩阵。
 - 依赖用 uv；中小改动直接做，大改动先计划，批量功能可委托子代理，但收尾验证由主上下文亲跑。前端验收遵循 `.kimi-code/skills/bwpdiy-frontend/SKILL.md`。
 - 中文 conventional commit；每次 commit 后 push。rebase/reset/分支操作先询问。修改机制、缓存、布局或数据结构时同步相关 docs 与本文件。
-- 发布：`scripts/build_exe.py` 生成 exe 与 SHA256，写入 UTC 秒级打包时间；GitHub Release 上传两项资产。三级更新替换同二级旧 Release；本地 releases 只留最近 5 个二级版本及各自最新 exe，上传后删除本地 SHA256。
+- 发布：`scripts/build_exe.py` 生成 exe 与 SHA256，写入 UTC 秒级打包时间；GitHub Release 上传两项资产。「最近更新」按提交向对应版本追加，同版本重发保留全部既有条目，不得替换或删减。三级更新替换同二级旧 Release；本地 releases 只留最近 5 个二级版本及各自最新 exe，上传后删除本地 SHA256。

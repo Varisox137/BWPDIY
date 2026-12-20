@@ -361,9 +361,8 @@ def test_render_uses_actual_frame_variant_layout(assets_dir, sample_art, monkeyp
     assert actual.tobytes() == expected.tobytes()
 
 
-def test_desc_ink_keeps_gap_from_stat_ink(assets_dir, sample_art):
-    """端到端：竖直贴邻（≤1px）的行之间，描述墨迹与 stat 角标碰撞轮廓
-    （图标+数字，alpha≥128）横向相距 ≥ obstacle_gap（缺省 4）。"""
+def test_desc_ink_does_not_overlap_stat_ink(assets_dir, sample_art):
+    """端到端：描述与 stat 角标的实际非透明像素不得相交。"""
     from pathlib import Path
 
     from PIL import Image, ImageChops, ImageFilter
@@ -377,7 +376,6 @@ def test_desc_ink_keeps_gap_from_stat_ink(assets_dir, sample_art):
             "description": "这是一段相当长的描述文本，用来验证末端行避开数值贴图的排版行为是否正常工作。" * 2,
             "_base_dir": str(sample_art.parent)}
     tl = get_type_layout(load_layouts(Path(assets_dir)), "战斗")
-    gap = tl["text_regions"]["desc"].get("obstacle_gap", 4)
 
     # 描述墨迹 = 有/无描述两版渲染的 RGB 差分（文本画在不透明卡面上，差 alpha 无意义）
     with_desc = render_card(card, assets_dir, crop=False)
@@ -399,15 +397,7 @@ def test_desc_ink_keeps_gap_from_stat_ink(assets_dir, sample_art):
             i += 1
     assert i > 0
     stat_ink = layer.getchannel("A").point(lambda v: 255 if v >= OBSTACLE_ALPHA else 0)
-    # 逐行验证：竖直距离 ≤1px 的行对之间，横向区间间距 ≥ gap
-    from bwpdiy.render.geometry import mask_row_runs
-    text_runs = mask_row_runs(text_ink)
-    stat_runs = mask_row_runs(stat_ink)
-    for y, truns in text_runs.items():
-        for dy in (-1, 0, 1):
-            for sx0, sx1 in stat_runs.get(y + dy, ()):
-                for tx0, tx1 in truns:
-                    assert tx1 + gap <= sx0 or sx1 + gap <= tx0
+    assert ImageChops.multiply(text_ink, stat_ink).getbbox() is None
 
 
 def test_artwork_rotate_changes_render(assets_dir, sample_art):

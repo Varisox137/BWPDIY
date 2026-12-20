@@ -200,6 +200,19 @@ def test_fit_rect_single_line(assets_dir):
     assert text == "短句" and abs(cx - 250) < 1e-6
 
 
+def test_obstacle_only_collides_with_actual_text_pixels(assets_dir):
+    """角标落在行高空白而非字形墨迹上时，不按行矩形误判遮挡或降低字号。"""
+    lib = AssetLibrary(assets_dir)
+    region = rect_region(100, 100, 300, 200, wrap=False, font_range=[36, 36])
+    mask = ink_mask([(120, 128, 280, 132)])
+    fitted = fit_in_region("一", region, lib, obstacle_mask=mask)
+    assert fitted is not None
+    assert fitted[0].size == 36
+    assert fitted[1][0][1] == 200
+    image = draw_region(canvas(), lib, "一", region, obstacle_mask=mask)
+    assert ImageChops.multiply(image.getchannel("A"), mask).getbbox() is None
+
+
 def test_fit_wraps_and_shrinks(assets_dir):
     lib = AssetLibrary(assets_dir)
     long = "这是一段非常非常长的描述文本需要换行并且缩小字号才能排下" * 3
@@ -216,7 +229,7 @@ def test_draw_region_renders_pixels(assets_dir):
 
 
 def test_obstacles_sealing_line_returns_none(assets_dir):
-    # 双侧墨迹把中间行 y 带完全封死（收窄后宽度 ≤0）：fit 返回 None，draw 强排兜底不抛异常
+    # 双侧墨迹封死中间行带：fit 返回 None，draw 安全兜底不抛异常也不绘制重叠文本
     lib = AssetLibrary(assets_dir)
     text = "障碍封死回归测试文本内容需要足够长才能排到被封死的行。" * 4
     region = rect_region(100, 100, 400, 400)
@@ -258,23 +271,14 @@ def test_obstacles_narrow_bottom_lines(assets_dir):
 
 
 
-def test_gap_between_text_and_obstacle_ink(assets_dir):
-    """gap 语义：竖直贴邻（≤1px）的行之间，描述墨迹与角标墨迹横向相距 ≥ obstacle_gap（缺省 4）。"""
-    from bwpdiy.render.geometry import mask_row_runs
+def test_text_and_obstacle_actual_pixels_do_not_overlap(assets_dir):
+    """最终描述与角标的实际非透明像素不得相交，不再额外强制横向间距。"""
     lib = AssetLibrary(assets_dir)
     region = rect_region(100, 300, 400, 380)
     mask = ink_mask([(100, 320, 200, 380)])
     text = "描述文本避让验证需要足够长度填满收窄后的行宽。" * 2
     img = draw_region(canvas(), lib, text, region, obstacle_mask=mask)
-    text_ink = img.getchannel("A").point(lambda v: 255 if v > 10 else 0)
-    text_runs = mask_row_runs(text_ink)
-    obstacle_runs = mask_row_runs(mask)
-    gap = 4
-    for y, truns in text_runs.items():
-        for dy in (-1, 0, 1):  # 竖直避让 1px：只看竖直贴邻行
-            for sx0, sx1 in obstacle_runs.get(y + dy, ()):
-                for tx0, tx1 in truns:
-                    assert tx1 + gap <= sx0 or sx1 + gap <= tx0
+    assert ImageChops.multiply(img.getchannel("A"), mask).getbbox() is None
 
 
 # ---------- 竖直居中 ----------
@@ -539,7 +543,7 @@ def test_smart_dp_finds_larger_font_with_original_manual_paragraphs(assets_dir, 
     )
     assert fitted is not None
     assert fitted[0].size == 16
-    assert len(fitted[1]) == 6
+    assert len(fitted[1]) == 5
 
 
 
@@ -636,8 +640,8 @@ def test_smart_layout_reuses_repeated_line_measurements(assets_dir, monkeypatch)
     assert calls == 1
 
 
-def test_smart_manual_break_allows_corner_shift_without_strong_fallback(assets_dir, monkeypatch):
-    """默认宽度的末行受角标影响时允许平移，不再为严格居中缩字号或异常强排。"""
+def test_smart_manual_break_keeps_every_line_centered(assets_dir, monkeypatch):
+    """下角标存在时也要求所有行居中，不再用水平平移保留字号或行数。"""
     import json
     from pathlib import Path
     from bwpdiy.render import pipeline
@@ -675,11 +679,7 @@ def test_smart_manual_break_allows_corner_shift_without_strong_fallback(assets_d
         icon_variant=kwargs["icon_variant"], text_layout="smart",
     )
     assert fitted is not None
-    assert fitted[0].size == 13
-    assert len(fitted[1]) == 7
-    assert all(cx == pytest.approx(256) for _, cx, _ in fitted[1][:5])
-    assert fitted[1][5][1] < 256
-    assert fitted[1][6][1] == pytest.approx(256)
+    assert all(cx == pytest.approx(256) for _, cx, _ in fitted[1])
 
 
 def test_highlight_does_not_change_layout_with_corner_obstacles(assets_dir, monkeypatch):

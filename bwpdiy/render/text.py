@@ -3,7 +3,8 @@
 卡牌可选 smart/off（旧 wrap 为 smart 兼容别名）：smart 独立开头纯关键字短句，强制分段内动态规划换行；
 全局优先最大字号，字号逐号递减、不使用二分，20/16/12 及以下分别要求至少 4/5/6 行；同字号先选最少行数，再比较语义断行、断行美观与实际上下留白；
 DP 不比较行宽，同质量结果沿用每行尽量填满的贪心路径。
-随后仅在极端短行时从原宽逐像素缩窄临时文本区，首个最短行/最长行的实际可见宽度比达到 0.5 的结果即停止，不使用二分，不修改布局；未被下角标收窄的行必须居中，收窄行允许最小平移。
+随后仅在极端短行时从原宽逐像素缩窄临时文本区，首个最短行/最长行的实际可见宽度比达到 0.5 的结果即停止，不使用二分，不修改布局。
+所有行必须居中；最终按文字与角标各自实际非透明像素检测遮挡，不使用行矩形或组件矩形判定。
 默认竖直位置不可行时，上移可行解优先于缩宽；常规候选均不可行时才额外搜索缩宽方案。off 仅显式分行，可指定字号。
 所有公开排版入口至少保留 4px 四边内边距。
 描述行间空白随实际字号取字高的 1/3；换行与水平居中按整行文字掩膜的最紧边界测宽，
@@ -28,7 +29,7 @@ DP 不比较行宽，同质量结果沿用每行尽量填满的贪心路径。
 import re
 from functools import lru_cache
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 from bwpdiy.render.assets import AssetLibrary
 from bwpdiy.render.geometry import clamp_span_by_mask, mask_row_runs
@@ -530,7 +531,7 @@ def _layout_at_size(items: list[tuple[str, str, bool]], font: ImageFont.FreeType
                     row_runs: dict | None = None, dy: float = 0,
                     lib: AssetLibrary | None = None, icon_variant: str | None = None,
                     inline_faction_style: int = 1, aesthetic: bool = False,
-                    wrap_cache: dict | None = None):
+                    wrap_cache: dict | None = None, allow_shift: bool = False):
     """按给定字号在矩形区内排版，成功返回 [(行 item 列表, cx, cy)]，失败返回 None。
 
     文本块（行数 × 行高）在区域内水平逐行居中、竖直整体居中：
@@ -538,6 +539,7 @@ def _layout_at_size(items: list[tuple[str, str, bool]], font: ImageFont.FreeType
     区域中心 + `center_offset`（缺省 [0,0]，per-type 键）- 临时上移 dy
     （_fit 的自适应尝试用，见 _fit）；区域边界与行宽不变。
     行可用宽度按掩膜墨迹（row_runs）逐行收窄，间距字段 obstacle_gap（缺省 4）。
+    allow_shift 仅供 _fit 的无解预检使用，最终排版与输出始终逐行居中。
     内部 auto 断点要求单行前缀至少占可用宽度 35%；多行前缀、keyword/显式断行不受此限。
     """
     cx, cy = region["center"]
@@ -559,8 +561,8 @@ def _layout_at_size(items: list[tuple[str, str, bool]], font: ImageFont.FreeType
         return span
 
     def centered_cx(t: list, y: float) -> float:
-        """行中心 x：默认居中锚点 acx；仅当行的实际宽度触到收窄 span 边界时
-        最小平移避让（短末行不因远处角标整体偏移，保持视觉居中）。"""
+        if not allow_shift:
+            return acx
         span = span_at(y)
         if span is None:
             return acx
@@ -696,9 +698,45 @@ def _minimum_line_count(size: int) -> int:
     return 1
 
 
+def _lines_collide_with_obstacle(lines, font, region, lib, icon_variant,
+                                 inline_faction_style, obstacle_mask):
+    icon_scale = region.get("icon_scale", 1.0)
+    obstacle_box = obstacle_mask.getbbox()
+    if obstacle_box is None:
+        return False
+    candidates = []
+    for line, cx, cy in lines:
+        icon_w = _icon_widths(line, font, lib, icon_variant, icon_scale,
+                              inline_faction_style)
+        left, right = _line_metrics(line, font, icon_w)
+        vertical = _line_vertical_bounds(line, cy, font, lib, icon_scale,
+                                         icon_variant, inline_faction_style)
+        if vertical is None:
+            continue
+        x = cx - (left + right) / 2
+        box = (int(x + left) - 1, int(vertical[0]) - 1,
+               int(x + right) + 1, int(vertical[1]) + 1)
+        if (box[2] <= obstacle_box[0] or box[0] >= obstacle_box[2]
+                or box[3] <= obstacle_box[1] or box[1] >= obstacle_box[3]):
+            continue
+        if obstacle_mask.crop(box).getextrema()[0] > 0:
+            return True
+        candidates.append((line, cx, cy))
+    if not candidates:
+        return False
+    layer = Image.new("RGBA", obstacle_mask.size, (0, 0, 0, 0))
+    for line, cx, cy in candidates:
+        _draw_styled_line(layer, line, cx, cy, font, (255, 255, 255, 255),
+                          (255, 255, 255, 255), lib, icon_variant, icon_scale,
+                          inline_faction_style)
+    return ImageChops.multiply(
+        layer.getchannel("A"), obstacle_mask).getbbox() is not None
+
+
 def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
          row_runs: dict | None, icon_variant: str | None = None,
-         inline_faction_style: int = 1, text_layout: str = "smart"):
+         inline_faction_style: int = 1, text_layout: str = "smart",
+         obstacle_mask: Image.Image | None = None):
     """字号尽可能大优先；同字号先比较行数，再比较语义与断行美观，小字号另设最低行数。"""
     if not items:
         return None
@@ -710,37 +748,51 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
     max_size, min_size = region["font_range"]
     acx = region["center"][0] + region.get("center_offset", [0, 0])[0]
 
-    def best_at_size(size, target_region=region, minimum_lines=1, require_centered=True,
-                     include_shift=False):
+    collision_cache = {}
+
+    def best_at_size(size, target_region=region, minimum_lines=1, include_shift=False,
+                     pixel_path=True, probe_shift=False):
         font = lib.font(target_region["font"], size)
         lh = _line_height(font, target_region.get("_line_gap"))
         max_dy = int(lh / 2) if row_runs else 0
 
         def valid_centers(lines):
-            if not require_centered:
-                return True
-            cx, _ = target_region["center"]
-            half_w = target_region["width"] / 2
-            full_span = (cx - half_w, cx + half_w)
-            gap = target_region.get("obstacle_gap", 4)
-            for _, line_cx, y in lines:
-                span = (clamp_span_by_mask(full_span, y, lh / 2, row_runs, gap)
-                        if row_runs else full_span)
-                if span is not None and abs(span[1] - span[0] - target_region["width"]) < 1e-6:
-                    if abs(line_cx - acx) >= 1e-6:
-                        return False
-            return True
+            return probe_shift or all(abs(line_cx - acx) < 1e-6 for _, line_cx, _ in lines)
 
         best = None
-        wrap_cache = {}
+        wrap_caches = {True: {}, False: {}}
+        run_options = ((row_runs,) if probe_shift else
+                       (row_runs, None) if row_runs and pixel_path
+                       else (row_runs,) if row_runs else (None,))
         for dy in range(0, max_dy + 1):
             choices = []
-            for candidate, keyword_first, index in candidates:
-                lines = _layout_at_size(candidate, font, target_region, target_region["wrap"], row_runs,
-                                        dy=dy, lib=lib, icon_variant=icon_variant,
-                                        inline_faction_style=inline_faction_style,
-                                        aesthetic=text_layout == "smart", wrap_cache=wrap_cache)
-                if lines is not None and len(lines) >= minimum_lines and valid_centers(lines):
+            seen = set()
+            for active_runs in run_options:
+                for candidate, keyword_first, index in candidates:
+                    lines = _layout_at_size(
+                        candidate, font, target_region, target_region["wrap"], active_runs,
+                        dy=dy, lib=lib, icon_variant=icon_variant,
+                        inline_faction_style=inline_faction_style,
+                        aesthetic=text_layout == "smart",
+                        wrap_cache=wrap_caches[active_runs is not None],
+                        allow_shift=probe_shift)
+                    if (lines is None or len(lines) < minimum_lines
+                            or not valid_centers(lines)):
+                        continue
+                    layout_key = tuple((tuple(line), cx, cy) for line, cx, cy in lines)
+                    if layout_key in seen:
+                        continue
+                    seen.add(layout_key)
+                    needs_pixel_check = not probe_shift and obstacle_mask is not None
+                    if needs_pixel_check:
+                        collision_key = (font, layout_key, icon_variant, inline_faction_style,
+                                         target_region.get("icon_scale", 1.0))
+                        if collision_key not in collision_cache:
+                            collision_cache[collision_key] = _lines_collide_with_obstacle(
+                                lines, font, target_region, lib, icon_variant,
+                                inline_faction_style, obstacle_mask)
+                        if collision_cache[collision_key]:
+                            continue
                     score = _candidate_score(
                         lines, font, target_region, lib, icon_variant, inline_faction_style,
                         keyword_first, index)
@@ -803,10 +855,11 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
 
     def narrowed_at_size(size, minimum_lines):
         """默认宽度无居中解时逐像素缩宽救援，采用首个可行宽度。"""
-        if best_at_size(size, minimum_lines=1, require_centered=False) is None:
+        if best_at_size(size, minimum_lines=1, probe_shift=True) is None:
             return None
         for width in range(int(region["width"]) - 1, 0, -1):
-            trial = best_at_size(size, dict(region, width=width), minimum_lines)
+            trial = best_at_size(size, dict(region, width=width), minimum_lines,
+                                 pixel_path=False)
             if trial is not None:
                 return trial
         return None
@@ -884,7 +937,7 @@ def fit_in_region(text: str, region: dict, lib: AssetLibrary,
     else:
         row_runs = mask_row_runs(obstacle_mask) if obstacle_mask is not None else None
         fitted = _fit(items, region, lib, row_runs, icon_variant,
-                      text_layout=text_layout)
+                      text_layout=text_layout, obstacle_mask=obstacle_mask)
     if fitted is None:
         return None
     font, lines = fitted
@@ -911,14 +964,20 @@ def draw_region(canvas: Image.Image, lib: AssetLibrary, text: str,
     else:
         row_runs = mask_row_runs(obstacle_mask) if obstacle_mask is not None else None
         fitted = _fit(items, region, lib, row_runs, icon_variant, inline_faction_style,
-                      text_layout)
+                      text_layout, obstacle_mask=obstacle_mask)
     if fitted is None:
         font = lib.font(region["font"], region["font_range"][1])
         lines = _layout_at_size(items, font, region, region["wrap"], row_runs,
                                 lib=lib, icon_variant=icon_variant,
                                 inline_faction_style=inline_faction_style)
         if lines is None:  # 强排兜底：nowrap 超宽，或最小字号仍排不下（含障碍封死）
-            lines = [(items, region["center"][0], region["center"][1])]
+            offset = region.get("center_offset", [0, 0])
+            lines = [(items, region["center"][0] + offset[0],
+                      region["center"][1] + offset[1])]
+        if (obstacle_mask is not None and _lines_collide_with_obstacle(
+                lines, font, region, lib, icon_variant,
+                inline_faction_style, obstacle_mask)):
+            lines = []
         fitted = (font, lines)
     font, lines = fitted
     out = canvas.copy()

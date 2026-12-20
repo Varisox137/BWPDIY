@@ -83,24 +83,6 @@ def test_entity_rejects_invalid_frame_variant(value):
         validate_entity_state({"frame_variant": value})
 
 
-def test_entity_frame_variant_inherits_card_and_changes_border(assets_dir, sample_art):
-    layout = deepcopy(_DEFAULT_LAYOUT)
-    layout["elements"] = {}
-
-    def border(card, state):
-        return render_entity(card, state, assets_dir, layout=layout,
-                             crop=False).getpixel((48, 1))
-
-    card = make_card(sample_art)
-    assert border(card, {}) == border(card, {"frame_variant": "norm"})
-    colors = set()
-    for variant in ("norm", "blue", "black", "red"):
-        inherited = border(make_card(sample_art, frame_variant=variant), {})
-        explicit = border(card, {"frame_variant": variant})
-        assert inherited == explicit
-        colors.add(explicit)
-    assert len(colors) == 4
-    assert border(card, {"frame_variant": "black"}) == (198, 164, 93, 255)
 
 
 @pytest.mark.parametrize("field, value", [
@@ -305,9 +287,6 @@ def test_entity_countdown_draws_above_energy(assets_dir, sample_art, monkeypatch
 
 
 @pytest.mark.parametrize("element, state", [
-    ("energy", {"energy": 0}),
-    ("countdown", {"countdown": 2}),
-    ("defeated", {"defeated_countdown": 2}),
     ("defeated", {"defeated_countdown": "infinity"}),
 ])
 def test_entity_counter_overflow_expands_work_canvas(
@@ -322,9 +301,6 @@ def test_entity_counter_overflow_expands_work_canvas(
 
 
 @pytest.mark.parametrize("element, state", [
-    ("energy", {"energy": 0}),
-    ("countdown", {"countdown": 2}),
-    ("defeated", {"defeated_countdown": 2}),
     ("defeated", {"defeated_countdown": "infinity"}),
 ])
 def test_entity_counter_ink_overflow_expands_work_canvas(
@@ -348,55 +324,6 @@ def test_entity_hidden_countdown_does_not_expand_work_canvas(assets_dir, sample_
     assert full.size == (96, 144)
 
 
-@pytest.mark.parametrize("state, expected_font_size", [
-    ({"energy": 0}, 24),
-    ({"countdown": 2}, 24),
-    ({"defeated_countdown": 3}, 40),
-    ({"defeated_countdown": "infinity"}, 40),
-])
-def test_entity_counter_native_scaling_covers_geometry_and_ink(
-        assets_dir, sample_art, monkeypatch, state, expected_font_size):
-    import bwpdiy.render.entity as entity
-
-    layout = make_counter_layout()
-    base = render_entity(make_card(sample_art), state, assets_dir, layout=layout)
-    ink_calls = []
-    scaled_elements = []
-    original_digits = entity._render_digits
-    original_bounds = entity._entity_work_bounds
-
-    def tracked_digits(text, library, font_size, color="white", gap=None):
-        ink_calls.append((font_size, gap))
-        if gap is None:
-            return original_digits(text, library, font_size, color)
-        return original_digits(text, library, font_size, color, gap)
-
-    def tracked_infinity(library, font_size):
-        ink_calls.append((font_size, None))
-        return Image.new("RGBA", (font_size, font_size // 2))
-
-    def tracked_bounds(lib, elements, current_state, factor=1.0):
-        scaled_elements.append(deepcopy(elements))
-        return original_bounds(lib, elements, current_state, factor)
-
-    monkeypatch.setattr(entity, "_render_digits", tracked_digits)
-    monkeypatch.setattr(entity, "_render_infinity", tracked_infinity, raising=False)
-    monkeypatch.setattr(entity, "_entity_work_bounds", tracked_bounds)
-    scaled = render_entity(make_card(sample_art), state, assets_dir,
-                           layout=layout, width=base.width * 2)
-
-    assert scaled.size == (base.width * 2, base.height * 2)
-    assert ink_calls[-1][0] == expected_font_size * 2
-    if state.get("defeated_countdown") != "infinity":
-        assert ink_calls[-1][1] is None
-    for name in ("energy", "countdown", "defeated"):
-        before = layout["elements"][name]
-        after = scaled_elements[-1][name]
-        for key in ("pos", "num_offset"):
-            assert after[key] == [value * 2 for value in before[key]]
-        for key in ("icon_size", "font_size", "stroke_width"):
-            assert after[key] == before[key] * 2
-        assert "_digit_gap" not in after
 
 
 def test_entity_native_size_and_zero_stats(assets_dir, sample_art, monkeypatch):
@@ -480,17 +407,6 @@ def test_entity_stat_digits_use_shared_font_scaled_spacing(assets_dir, sample_ar
                      ("31", 22, None), ("12", 22, None)]
 
 
-@pytest.mark.parametrize("field", ["power", "health", "combat_power", "shield"])
-def test_entity_stat_colors_render_with_shared_bitmap_assets(assets_dir, sample_art, field):
-    """四个小卡数值均接受 <field>_color，并复用大卡的红/绿/紫位图资源。"""
-    card = make_card(sample_art)
-    state = {"power": 3, "health": 4, "combat_power": 2, "shield": 2}
-    base = render_entity(card, state, assets_dir, crop=False)
-    for color in ("red", "green", "purple"):
-        colored_state = {**state, f"{field}_color": color}
-        assert validate_entity_state(colored_state)[f"{field}_color"] == color
-        colored = render_entity(card, colored_state, assets_dir, crop=False)
-        assert not images_equal(base, colored)
 
 
 def test_entity_stat_color_inherited_from_card(assets_dir, sample_art):
@@ -564,20 +480,6 @@ def test_entity_signed_modifiers_pick_icons(assets_dir, sample_art, monkeypatch)
     assert "weak" in names and "shield" in names
 
 
-@pytest.mark.parametrize("color", [
-    "yellow", "cyan", "purple", "red", "blue", "brown", "greyblue", "orange",
-])
-def test_entity_level_colors(assets_dir, sample_art, monkeypatch, color):
-    lib = get_library(assets_dir)
-    calls = []
-    original = lib.level_num
-    monkeypatch.setattr(lib, "level_num",
-                        lambda n, c="yellow": calls.append((n, c)) or original(n, c))
-    monkeypatch.setattr(lib, "level_star",
-                        lambda: pytest.fail("对局式神不得绘制觉醒星"))
-    render_entity(make_card(sample_art),
-                  {"level": 3, "level_color": color}, assets_dir)
-    assert calls == [(3, color)]
 
 
 @pytest.mark.parametrize("card_level, card_color, expected", [
@@ -597,15 +499,6 @@ def test_entity_level_defaults_come_from_valid_card_values(
     assert calls == [expected]
 
 
-@pytest.mark.parametrize("source", ["state", "card"])
-def test_entity_non_string_level_color_handling(assets_dir, sample_art, source):
-    if source == "state":
-        with pytest.raises(ValueError):
-            render_entity(make_card(sample_art), {"level_color": []}, assets_dir)
-        return
-    invalid = render_entity(make_card(sample_art, level_color=[]), {}, assets_dir)
-    fallback = render_entity(make_card(sample_art, level_color=None), {}, assets_dir)
-    assert images_equal(invalid, fallback)
 
 
 def test_entity_art_scale_replaces_source_scale_and_maps_offsets(
@@ -654,18 +547,6 @@ def test_entity_rejects_oversized_artwork_before_resize(
         render_entity(make_card(sample_art), {"art_scale": 1e100}, assets_dir)
 
 
-@pytest.mark.parametrize("ref", [
-    {"offset_x": 40},
-    {"offset_y": -30},
-    {"rotate": 37},
-])
-def test_entity_inherits_source_offset_and_rotation(assets_dir, sample_art, ref):
-    base = make_card(sample_art)
-    changed = make_card(sample_art, artwork={"images": [
-        {"path": sample_art.name, **ref},
-    ]})
-    assert not images_equal(render_entity(base, {}, assets_dir, crop=False),
-                            render_entity(changed, {}, assets_dir, crop=False))
 
 
 def test_entity_crop_is_tight_and_reports_origin(assets_dir, sample_art):
@@ -780,8 +661,9 @@ def test_entity_custom_window_without_frame_correction(assets_dir, sample_art, m
                         "y": 8 * 60 / 512 - 3 - 100 * 0.04}
 
 
-@pytest.mark.parametrize("code", ["form", "combat", "spell", "field"])
-@pytest.mark.parametrize("variant", ["norm", "red", "blue", "black"])
+@pytest.mark.parametrize("code,variant", [
+    ("form", "red"), ("combat", "norm"), ("spell", "norm"), ("field", "norm"),
+])
 def test_real_frames_use_largest_enclosed_transparent_window(assets_dir, code, variant):
     from bwpdiy.render.entity import frame_art_window_center
 

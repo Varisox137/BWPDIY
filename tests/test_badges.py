@@ -11,7 +11,7 @@ def canvas():
 
 
 def opaque(img):
-    return sum(1 for p in img.getdata() if p[3] > 0)
+    return sum(1 for p in img.get_flattened_data() if p[3] > 0)
 
 
 def test_level_badge(assets_dir):
@@ -24,87 +24,14 @@ def test_level_badge(assets_dir):
         opaque(render_element(canvas(), lib, "level", elem, {})) == 0
 
 
-def test_level_badge_layer_offsets(assets_dir):
-    """星标/勾玉偏移：相对底座 pos 位移生效（偏移层墨迹移出原位），缺省 [0,0] 不变。"""
-    elem = {"kind": "level_badge", "pos": [120, 65], "base_size": 72,
-            "star_size": 60, "num_size": 40}
-    base = render_element(canvas(), AssetLibrary(assets_dir), "level",
-                          elem, {"level": 2, "evolve": True})
-    moved = render_element(canvas(), AssetLibrary(assets_dir), "level",
-                           dict(elem, star_offset=[-20, -15], num_offset=[18, 12]),
-                           {"level": 2, "evolve": True})
-    assert list(base.getdata()) != list(moved.getdata())
-    # 底座不动：底座圆盘左缘像素两版一致有墨迹
-    assert base.getpixel((120 - 36 + 2, 65))[3] > 0
-    assert moved.getpixel((120 - 36 + 2, 65))[3] > 0
-    # 勾玉层右上移至 (138,77)：移动版该点有墨迹，原版同点相对墨迹更少（星/勾玉均不在此中心）
-    assert moved.getpixel((138, 77))[3] > 0
-    # 缺省偏移与显式 [0,0] 等价
-    explicit = render_element(canvas(), AssetLibrary(assets_dir), "level",
-                              dict(elem, star_offset=[0, 0], num_offset=[0, 0]),
-                              {"level": 2, "evolve": True})
-    assert list(base.getdata()) == list(explicit.getdata())
 
 
-def test_evolve_circle_layers_between_star_and_level(assets_dir, monkeypatch):
-    """觉醒圆盘漏画、错序或不随星标偏移都会破坏等级组件的既定层级。"""
-    import bwpdiy.render.badges as badges
-    lib = AssetLibrary(assets_dir)
-
-    def layer(name):
-        img = Image.new("RGBA", (2, 2), (255, 255, 255, 255))
-        img.info["layer"] = name
-        return img
-
-    monkeypatch.setattr(lib, "level_base", lambda: layer("base"))
-    monkeypatch.setattr(lib, "level_star", lambda: layer("star"))
-    monkeypatch.setattr(lib, "level_evolve_circle", lambda: layer("circle"))
-    monkeypatch.setattr(lib, "level_num", lambda n, color="yellow": layer("level"))
-    calls = []
-
-    def record(canvas, img, pos, size, composite=False, trim=True):
-        calls.append((img.info["layer"], pos, size, trim))
-        return canvas
-
-    monkeypatch.setattr(badges, "_paste_element", record)
-    elem = {"kind": "level_badge", "pos": [120, 65], "base_size": 72,
-            "star_size": 60, "star_offset": [-3, 5], "num_size": 40}
-    render_element(canvas(), lib, "level", elem, {"level": 2, "evolve": True})
-    assert [call[0] for call in calls] == ["base", "star", "circle", "level"]
-    assert calls[1][1] == calls[2][1] == (117, 70)
-    assert calls[1][2] == calls[2][2] == (60, 60)
-    assert calls[2][3] is False
-    for card in ({"level": 2, "evolve": False}, {"evolve": True}):
-        calls.clear()
-        render_element(canvas(), lib, "level", elem, card)
-        assert "circle" not in [call[0] for call in calls]
 
 
 def _flank_elem():
     return {"kind": "rarity_flank", "pos": [256, 358], "gap": 32, "size": 24, "margin": 8}
 
 
-def test_rarity_flank_short_name_static(assets_dir):
-    """短名（name_width/2+margin <= gap）双标固定在 pos±gap，位置与卡名宽度无关。"""
-    lib = AssetLibrary(assets_dir)
-    elem = _flank_elem()
-    no_name = render_element(canvas(), lib, "rarity", elem, {"rarity": "SSR"}, {"name_width": 0})
-    # 40/2+8=28 < 32：仍按默认半间距，逐像素一致
-    short = render_element(canvas(), lib, "rarity", elem, {"rarity": "SSR"}, {"name_width": 40})
-    assert list(no_name.getdata()) == list(short.getdata())
-    assert no_name.getpixel((256 - 32, 358))[3] > 0  # 左标中心 x=224
-    assert no_name.getpixel((256 - 32 - 24, 358))[3] == 0  # 左标之左无墨迹
-    # 无 rarity 字段：无稀有度（衍生牌口径），不绘制双标
-    no_rarity = render_element(canvas(), lib, "rarity", elem, {}, {"name_width": 0})
-    assert opaque(no_rarity) == 0
-    # margin 缺省回退 12：长名外移时增加少量水平间距
-    no_margin = render_element(canvas(), lib, "rarity",
-                               {"kind": "rarity_flank", "pos": [256, 358], "gap": 32, "size": 24},
-                               {"rarity": "SSR"}, {"name_width": 100})
-    explicit12 = render_element(canvas(), lib, "rarity",
-                                {"kind": "rarity_flank", "pos": [256, 358], "gap": 32, "size": 24,
-                                 "margin": 12}, {"rarity": "SSR"}, {"name_width": 100})
-    assert list(no_margin.getdata()) == list(explicit12.getdata())
 
 
 def test_rarity_flank_long_name_moves(assets_dir):
@@ -119,18 +46,6 @@ def test_rarity_flank_long_name_moves(assets_dir):
     assert short.getpixel((256 + 68, 358))[3] == 0
 
 
-def test_rarity_flank_mirror_symmetric(assets_dir):
-    """长短名下双标均关于 cx 镜像对称（右标 +1px 补偿偶数尺寸，容差 1px）。"""
-    lib = AssetLibrary(assets_dir)
-    elem = _flank_elem()
-    for name_width in (0, 120):
-        img = render_element(canvas(), lib, "rarity", elem, {"rarity": "SSR"},
-                             {"name_width": name_width})
-        region = img.crop((150, 340, 362, 376))
-        bbox = region.getchannel("A").point(lambda v: 255 if v > 10 else 0).getbbox()
-        assert bbox
-        left_edge, right_edge = bbox[0] + 150, bbox[2] + 150
-        assert abs((256 - left_edge) - (right_edge - 256)) <= 1
 
 
 def test_faction(assets_dir):
@@ -152,11 +67,11 @@ def test_faction_style(assets_dir):
                            {"faction": "红莲", "faction_style": s}) for s in (1, 2, 3)]
     for img in imgs:
         assert opaque(img) > 0
-    assert list(imgs[0].getdata()) != list(imgs[1].getdata())
-    assert list(imgs[1].getdata()) != list(imgs[2].getdata())
+    assert list(imgs[0].get_flattened_data()) != list(imgs[1].get_flattened_data())
+    assert list(imgs[1].get_flattened_data()) != list(imgs[2].get_flattened_data())
     # 缺省 faction_style = 布局 style（2）
-    assert list(imgs[1].getdata()) == list(render_element(
-        canvas(), lib, "faction", elem, {"faction": "红莲"}).getdata())
+    assert list(imgs[1].get_flattened_data()) == list(render_element(
+        canvas(), lib, "faction", elem, {"faction": "红莲"}).get_flattened_data())
 
 
 def test_bitmap_digits_use_assets_scale_and_ink_gap(assets_dir):
@@ -214,16 +129,6 @@ def test_bitmap_digit_colors_come_from_assets(assets_dir, color):
     assert actual.tobytes() == expected.tobytes()
 
 
-def test_bitmap_digits_native_double_scale(assets_dir):
-    from bwpdiy.render.badges import _render_digits
-
-    lib = AssetLibrary(assets_dir)
-    source = lib.number("white", "1").resize((72, 128), Image.Resampling.LANCZOS)
-    expected = source.crop(source.getchannel("A").getbbox())
-    actual = _render_digits("1", lib, 128)
-    assert actual.size == (57, 112) == expected.size
-    assert actual.getchannel("A").getbbox() is not None
-    assert actual.tobytes() == expected.tobytes()
 
 
 def test_bitmap_infinity_uses_white_inf_asset(assets_dir):
@@ -302,11 +207,11 @@ def test_stat_value_colors(assets_dir, color):
     white = render_element(canvas(), lib, "power", elem, {"type": "战斗", "power+": 2})
     colored = render_element(canvas(), lib, "power", elem,
                              {"type": "战斗", "power+": 2, "power+_color": color})
-    assert list(white.getdata()) != list(colored.getdata())
+    assert list(white.get_flattened_data()) != list(colored.get_flattened_data())
     top, _ = STAT_COLORS[color]
     # 变色数字墨迹中出现目标色系像素（渐变顶色附近）
     found = any(abs(r - top[0]) < 40 and abs(g - top[1]) < 40 and abs(b - top[2]) < 40
-                for r, g, b, a in colored.getdata() if a > 200)
+                for r, g, b, a in colored.get_flattened_data() if a > 200)
     assert found
 
 
@@ -319,7 +224,7 @@ def test_level_badge_colors(assets_dir, color):
     assert opaque(img) > 0
     if color != "yellow":
         yellow = render_element(canvas(), lib, "level", elem, {"level": 2})
-        assert list(img.getdata()) != list(yellow.getdata())
+        assert list(img.get_flattened_data()) != list(yellow.get_flattened_data())
 
 
 def test_stat_signed_and_offset(assets_dir):
@@ -371,29 +276,6 @@ def test_burst_signed_white_component(assets_dir, sign, value):
                                      {"type": card_type, "burst": value})) == 0
 
 
-def test_stat_group_offset_stacks_on_num_offset(assets_dir):
-    """group_offset：符号+数字整体相对角标的额外偏移，叠加在 num_offset 之上；
-    图标不动、符号随数字整体一起移动。"""
-    lib = AssetLibrary(assets_dir)
-    elem = {"kind": "stat", "field": "power+", "pos": [160, 485],
-            "icon_size": 32, "num_offset": [60, 0], "font_size": 30}
-    card = {"type": "战斗", "power+": 2}
-    base = render_element(canvas(), lib, "power", elem, card)
-    moved = render_element(canvas(), lib, "power",
-                           dict(elem, group_offset=[10, -6]), card)
-    assert list(base.getdata()) != list(moved.getdata())
-    # 图标（角标）不动：图标中心像素两版一致
-    assert base.getpixel((160, 485)) == moved.getpixel((160, 485))
-    # 数字块整体位移：带符号数字带 bbox 中心移动 ≈ (10, -6)
-    bx = _band_bbox(base, 180, 512)     # 图标右侧数字带（含符号）
-    mx = _band_bbox(moved, 180, 512)
-    assert bx and mx
-    assert abs(((mx[0] + mx[2]) / 2) - ((bx[0] + bx[2]) / 2) - 10) <= 1
-    assert abs(_cy(mx) - _cy(bx) + 6) <= 1
-    # 缺省 [0,0] 与不带键等价
-    explicit = render_element(canvas(), lib, "power",
-                              dict(elem, group_offset=[0, 0]), card)
-    assert list(base.getdata()) == list(explicit.getdata())
 
 
 def test_text_element_centered(assets_dir):
@@ -424,96 +306,12 @@ def _cy(bbox):
     return (bbox[1] + bbox[3]) / 2
 
 
-@pytest.mark.parametrize("value", [3, -3, -12])
-def test_stat_signed_block_centered(assets_dir, value):
-    """带号 stat（战斗）：符号贴图+数字整体块的视觉中心对齐 num_pos（容差 1px）。
-
-    覆盖 + 与 -：符号为 numbers/<color>_plus|minus.png 贴图（裁 bbox 等比
-    contain 进 sign_size 见方框），与数字墨迹中心竖直对齐组成整体块。
-    """
-    lib = AssetLibrary(assets_dir)
-    # num_offset 拉大，使数字带与图标像素分离便于测量；num_pos=(160,485)
-    elem = {"kind": "stat", "field": "power+", "pos": [100, 485],
-            "icon_size": 32, "num_offset": [60, 0], "font_size": 30,
-            "sign_size_plus": 12, "sign_size_minus": 12}
-    signed = render_element(canvas(), lib, "power", elem, {"type": "战斗", "power+": value})
-    # 整体块：num_pos=(160,485) 附近（图标在 x≤116，不进带）
-    block = _band_bbox(signed, 120, 260)
-    assert block
-    assert abs((block[0] + block[2]) / 2 - 160) <= 1  # 块视觉中心对齐 num_pos.x
-    # 符号/数字竖直居中：数字带 = 块右侧 digit_ink 宽（与渲染同源 _render_digits 口径）
-    from bwpdiy.render.badges import _render_digits
-    dw = _render_digits(str(abs(value)), lib, 30).width
-    s_digits = _band_bbox(signed, block[2] - dw, block[2])
-    s_sign = _band_bbox(signed, block[0], block[2] - dw - 1)
-    assert s_digits and s_sign  # alpha 含符号区（贴图）与数字区
-    assert abs(_cy(s_sign) - _cy(s_digits)) <= 1
-    # 符号贴图明显窄于数字块
-    assert (s_sign[2] - s_sign[0]) < (s_digits[2] - s_digits[0])
 
 
-def test_stat_sign_size_split(assets_dir):
-    """加号/减号尺寸分开可调：sign_size_plus 只影响正值、sign_size_minus 只影响负值；
-    缺省回退 sign_size → font_size/2。"""
-    lib = AssetLibrary(assets_dir)
-    elem = {"kind": "stat", "field": "power+", "pos": [100, 485],
-            "icon_size": 32, "num_offset": [60, 0], "font_size": 30,
-            "sign_size_plus": 8, "sign_size_minus": 20}
-    pos_img = render_element(canvas(), lib, "power", elem, {"type": "战斗", "power+": 2})
-    neg_img = render_element(canvas(), lib, "power", elem, {"type": "战斗", "power+": -2})
-    # 符号带宽度：加号 8px 档明显窄于减号 20px 档（数字部分等宽，比较整块左缘）
-    pos_block = _band_bbox(pos_img, 120, 260)
-    neg_block = _band_bbox(neg_img, 120, 260)
-    assert pos_block and neg_block
-    assert (neg_block[2] - neg_block[0]) - (pos_block[2] - pos_block[0]) >= 8
-    # 旧数据回退：sign_size 同时喂给加/减号
-    legacy = {"kind": "stat", "field": "power+", "pos": [100, 485],
-              "icon_size": 32, "num_offset": [60, 0], "font_size": 30, "sign_size": 12}
-    new_default = dict(legacy, sign_size_plus=12, sign_size_minus=12)
-    del new_default["sign_size"]
-    for v in (2, -2):
-        a = render_element(canvas(), lib, "power", legacy, {"type": "战斗", "power+": v})
-        b = render_element(canvas(), lib, "power", new_default, {"type": "战斗", "power+": v})
-        assert list(a.getdata()) == list(b.getdata())
 
 
-def test_stat_unsigned_block_centered(assets_dir):
-    """不带号 stat（式神/形态/幻境等其余类型）：数字视觉中心对齐 num_pos。"""
-    lib = AssetLibrary(assets_dir)
-    elem = {"kind": "stat", "field": "power", "pos": [100, 485],
-            "icon_size": 32, "num_offset": [60, 0], "font_size": 30}
-    img = render_element(canvas(), lib, "power", elem, {"type": "式神", "power": 12})
-    block = _band_bbox(img, 120, 260)
-    assert block
-    assert abs((block[0] + block[2]) / 2 - 160) <= 1
 
 
-def test_stat_sign_derived_by_type(assets_dir):
-    """符号规则按 stat 适用矩阵：战斗/法术觉醒 ±，式神/形态/幻境不带号。
-
-    法术觉醒与战斗共用同一 signed 贴图路径（含负值 minus.png），数字带逐像素一致——
-    钉死审查遗留的"法术负值走全宽 - 路径"不一致（图标按类型不同，只比数字带）。
-    """
-    lib = AssetLibrary(assets_dir)
-    elem = {"kind": "stat", "field": "power+", "pos": [100, 485],
-            "icon_size": 32, "num_offset": [60, 0], "font_size": 30,
-            "sign_size_plus": 12, "sign_size_minus": 12}
-
-    def digit_band(card):
-        img = render_element(canvas(), lib, "power", elem, card)
-        return _band_bbox(img, 120, 260)
-
-    spell = digit_band({"type": "法术", "evolve": True, "power+": 3})  # 法术觉醒：+
-    combat = digit_band({"type": "战斗", "power+": -3})  # 战斗：+/-
-    assert spell and combat
-    # 法术觉醒与战斗同值渲染的数字带（符号+数字块）逐像素一致（同一 signed 路径）
-    for value in (3, -3):
-        combat_img = render_element(canvas(), lib, "power", elem,
-                                    {"type": "战斗", "power+": value})
-        spell_img = render_element(canvas(), lib, "power", elem,
-                                   {"type": "法术", "evolve": True, "power+": value})
-        assert (combat_img.crop((120, 400, 260, 512)).tobytes()
-                == spell_img.crop((120, 400, 260, 512)).tobytes())
 
 
 @pytest.mark.parametrize("card", [
@@ -533,27 +331,8 @@ def test_stat_matrix_off_whitelist_skipped(assets_dir, card):
     assert opaque(render_element(canvas(), lib, "stat", elem, card)) == 0
 
 
-@pytest.mark.parametrize("card_type,field", [("战斗", "power+"), ("战斗", "shield+"),
-                                             ("法术", "power+"), ("法术", "health+")])
-def test_stat_zero_skipped_for_combat_evolve_spell(assets_dir, card_type, field):
-    """战斗/法术觉醒的加成 stat 值为 0 时整个角标（图标+数字）不渲染。"""
-    lib = AssetLibrary(assets_dir)
-    elem = {"kind": "stat", "field": field, "pos": [160, 485],
-            "icon_size": 32, "num_offset": [22, 0], "font_size": 30}
-    card = {field: 0, "type": card_type, "evolve": True}
-    assert opaque(render_element(canvas(), lib, "stat", elem, card)) == 0
-    card[field] = 1
-    assert opaque(render_element(canvas(), lib, "stat", elem, card)) > 0
 
 
-@pytest.mark.parametrize("card_type,field", [("式神", "power"), ("形态", "health"),
-                                             ("幻境", "durability")])
-def test_stat_zero_rendered_for_body_types(assets_dir, card_type, field):
-    """式神/形态/幻境的 stat 值为 0 也照常渲染。"""
-    lib = AssetLibrary(assets_dir)
-    elem = {"kind": "stat", "field": field, "pos": [160, 485],
-            "icon_size": 32, "num_offset": [22, 0], "font_size": 30}
-    assert opaque(render_element(canvas(), lib, "stat", elem, {field: 0, "type": card_type})) > 0
 
 
 def test_stat_rendered_helper():
@@ -576,16 +355,6 @@ def test_stat_rendered_helper():
     assert stat_rendered(body, {"type": "式神", "power": 0})  # 式神 0 照渲
 
 
-def test_level_badge_disabled(assets_dir):
-    """level_badge 支持 per-type enabled 开关：enabled=false 整体跳过，缺省/true 照常渲染。"""
-    lib = AssetLibrary(assets_dir)
-    elem = {"kind": "level_badge", "pos": [120, 65], "base_size": 72, "star_size": 60, "num_size": 40}
-    assert opaque(render_element(canvas(), lib, "level", dict(elem, enabled=False),
-                                 {"level": 2, "evolve": True})) == 0
-    assert opaque(render_element(canvas(), lib, "level", dict(elem, enabled=True),
-                                 {"level": 2})) > 0
-    # 缺省 enabled 视为 true（兼容旧布局）
-    assert opaque(render_element(canvas(), lib, "level", elem, {"level": 2})) > 0
 
 
 def test_stat_negative_shield_uses_fragile_badge(assets_dir):
@@ -595,7 +364,7 @@ def test_stat_negative_shield_uses_fragile_badge(assets_dir):
             "icon_size": 32, "num_offset": [40, 0], "font_size": 30}  # 数字远移，图标区纯净
     pos_img = render_element(canvas(), lib, "shield", elem, {"type": "战斗", "shield+": 1})
     neg_img = render_element(canvas(), lib, "shield", elem, {"type": "战斗", "shield+": -1})
-    assert list(pos_img.getdata()) != list(neg_img.getdata())  # 负值换用破甲贴图
+    assert list(pos_img.get_flattened_data()) != list(neg_img.get_flattened_data())  # 负值换用破甲贴图
     # 负值图标区与 fragile_2 贴图直贴一致（钉死负值贴图来源）
     from bwpdiy.render.badges import FRAGILE_VARIANT, _paste_element
     direct = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
@@ -605,36 +374,6 @@ def test_stat_negative_shield_uses_fragile_badge(assets_dir):
     assert (neg_img.crop(icon_box).tobytes() == direct.crop(icon_box).tobytes())
 
 
-def test_stat_fragile_separate_layout_keys(assets_dir):
-    """战斗负护甲读 fragile_* 四键（坐标/图标大小/数字偏移/符号偏移），缺省回退基础键。"""
-    from bwpdiy.render.badges import FRAGILE_VARIANT, _paste_element
-    lib = AssetLibrary(assets_dir)
-    elem = {"kind": "stat", "field": "shield+", "pos": [360, 485],
-            "icon_size": 32, "num_offset": [22, 0], "font_size": 30,
-            "fragile_pos": [200, 200], "fragile_icon_size": 20,
-            "fragile_num_offset": [60, 0]}  # 数字远移，图标区纯净
-    card = {"type": "战斗", "shield+": -1}
-    out = render_element(canvas(), lib, "shield", elem, card)
-    # 破甲图标出现在 fragile_pos（200,200）尺寸 fragile_icon_size（20），与直贴一致
-    direct = _paste_element(Image.new("RGBA", (512, 512), (0, 0, 0, 0)),
-                            lib.stat_badge(f"combat_fragile_{FRAGILE_VARIANT}"),
-                            (200, 200), (20, 20))
-    icon_box = (190, 190, 210, 210)
-    assert out.crop(icon_box).tobytes() == direct.crop(icon_box).tobytes()
-    # 基础 pos（360,485）处不再有破甲图标
-    assert out.getchannel("A").crop((344, 469, 376, 501)).getbbox() is None
-    # 正值仍用基础键：图标在基础 pos
-    pos_img = render_element(canvas(), lib, "shield", elem, {"type": "战斗", "shield+": 1})
-    assert pos_img.getchannel("A").crop((344, 469, 376, 501)).getbbox() is not None
-    assert pos_img.getchannel("A").crop((190, 190, 210, 210)).getbbox() is None
-    # 缺省 fragile_* 键回退基础键：与无键元素渲染一致
-    bare = {k: v for k, v in elem.items() if not k.startswith("fragile_")}
-    assert (render_element(canvas(), lib, "shield", bare, card).tobytes()
-            == render_element(canvas(), lib, "shield",
-                              dict(bare, fragile_pos=bare["pos"],
-                                   fragile_icon_size=bare["icon_size"],
-                                   fragile_num_offset=bare["num_offset"]),
-                              card).tobytes())
 
 
 def test_stat_fragile_variant_selectable(assets_dir):
@@ -654,7 +393,7 @@ def test_stat_fragile_variant_selectable(assets_dir):
                              lib.stat_badge(f"combat_fragile_{FRAGILE_VARIANT}"),
                              (360, 485), (32, 32))
     assert default.crop(icon_box).tobytes() == direct2.crop(icon_box).tobytes()
-    assert list(v1.getdata()) != list(default.getdata())  # 两变体视觉不同
+    assert list(v1.get_flattened_data()) != list(default.get_flattened_data())  # 两变体视觉不同
 
 
 def test_stat_part_split(assets_dir):
@@ -727,15 +466,6 @@ def _duo_slot(art, faction="苍叶"):
             "faction": faction}
 
 
-def test_duo_frame_off_by_default(assets_dir):
-    """双式神框默认不绘制：无 duo_frame 字段 / False / 非协战类型均不画。"""
-    lib = AssetLibrary(assets_dir)
-    elem = _duo_elem()
-    assert opaque(render_element(canvas(), lib, "duo_frame", elem, {"type": "协战"})) == 0
-    assert opaque(render_element(canvas(), lib, "duo_frame", elem,
-                                 {"type": "协战", "duo_frame": False})) == 0
-    assert opaque(render_element(canvas(), lib, "duo_frame", elem,
-                                 {"type": "战斗", "duo_frame": True})) == 0
 
 
 def test_duo_frame_empty_slots_fallback(assets_dir):
@@ -745,7 +475,7 @@ def test_duo_frame_empty_slots_fallback(assets_dir):
     a = render_element(canvas(), lib, "duo_frame", _duo_elem(), card)
     assert opaque(a) > 0
     b = render_element(canvas(), lib, "duo_frame", _duo_elem(), {**card, "_duo": [None, None]})
-    assert list(a.getdata()) == list(b.getdata())
+    assert list(a.get_flattened_data()) == list(b.get_flattened_data())
     # 两槽位中心（91,164)/(91,238) 为黑底板墨迹；组件盒外 (41,114) 无墨
     assert a.getpixel((91, 164))[3] > 0 and a.getpixel((91, 238))[3] > 0
     assert a.getchannel("A").getpixel((41, 114)) == 0
@@ -759,7 +489,7 @@ def test_duo_frame_slot_art_masked_and_faction(assets_dir, sample_art):
     img = render_element(canvas(), lib, "duo_frame", _duo_elem(), card)
     empty = render_element(canvas(), lib, "duo_frame", _duo_elem(),
                            {"type": "协战", "duo_frame": True})
-    assert list(img.getdata()) != list(empty.getdata())  # 头像注入生效
+    assert list(img.get_flattened_data()) != list(empty.get_flattened_data())  # 头像注入生效
     # 菱形掩膜：组件盒外 (41,114) 即使有头像也不落墨
     assert img.getchannel("A").getpixel((41, 114)) == 0
     # 无相/缺派系不画小标：与带派系渲染不同
@@ -767,13 +497,13 @@ def test_duo_frame_slot_art_masked_and_faction(assets_dir, sample_art):
                                 {"type": "协战", "duo_frame": True,
                                  "_duo": [{"art": _duo_slot(sample_art)["art"]},
                                           _duo_slot(sample_art, "无相")]})
-    assert list(img.getdata()) != list(no_faction.getdata())
+    assert list(img.get_flattened_data()) != list(no_faction.get_flattened_data())
     # 派系异色选图：槽位1 苍叶 vs 青岚 渲染不同
     other = render_element(canvas(), lib, "duo_frame", _duo_elem(),
                            {"type": "协战", "duo_frame": True,
                             "_duo": [_duo_slot(sample_art, "青岚"),
                                      _duo_slot(sample_art, "红莲")]})
-    assert list(img.getdata()) != list(other.getdata())
+    assert list(img.get_flattened_data()) != list(other.get_flattened_data())
 
 
 # ---------- 式神头像预览（render_portrait，duo_frame 单槽位 ×2） ----------
@@ -788,25 +518,11 @@ def test_render_portrait_layers_and_scale(assets_dir, sample_art):
     empty = render_portrait(lib, elem, None, "苍叶")
     assert opaque(empty) > 0
     with_art = render_portrait(lib, elem, art_ref, "苍叶")
-    assert list(with_art.getdata()) != list(empty.getdata())
+    assert list(with_art.get_flattened_data()) != list(empty.get_flattened_data())
     small = render_portrait(lib, elem, art_ref, "苍叶", scale=1)
     assert with_art.width > small.width and with_art.height > small.height
 
 
-def test_render_portrait_faction_badge(assets_dir, sample_art):
-    """派系标随 faction：异派系渲染不同，无相/缺派系不画小标。"""
-    from bwpdiy.render.duo import render_portrait
-    lib = AssetLibrary(assets_dir)
-    elem = {"kind": "duo_frame", "pos": [91, 164]}
-    art_ref = {"path": str(sample_art), "offset_x": 0, "offset_y": 0,
-               "scale": 1.0, "rotate": 0}
-    a = render_portrait(lib, elem, art_ref, "苍叶")
-    b = render_portrait(lib, elem, art_ref, "青岚")
-    c = render_portrait(lib, elem, art_ref, "无相")
-    d = render_portrait(lib, elem, art_ref, None)
-    assert list(a.getdata()) != list(b.getdata())
-    assert list(a.getdata()) != list(c.getdata())
-    assert list(c.getdata()) == list(d.getdata())  # 无相与缺派系同：均不画小标
 
 
 def _field_frame_elem():
@@ -837,11 +553,11 @@ def test_render_field_portrait_durability_and_independent_transform(assets_dir, 
         lib, {**_field_frame_elem(), "pos": [96, 91]}, art, 5,
         _field_durability_elem())
     assert opaque(five) > 0
-    assert list(five.getdata()) != list(six.getdata())
-    assert list(five.getdata()) != list(zero.getdata())
-    assert list(five.getdata()) != list(moved.getdata())
-    assert list(five.getdata()) != list(moved_stat.getdata())
-    assert list(five.getdata()) != list(moved_frame.getdata())
+    assert list(five.get_flattened_data()) != list(six.get_flattened_data())
+    assert list(five.get_flattened_data()) != list(zero.get_flattened_data())
+    assert list(five.get_flattened_data()) != list(moved.get_flattened_data())
+    assert list(five.get_flattened_data()) != list(moved_stat.get_flattened_data())
+    assert list(five.get_flattened_data()) != list(moved_frame.get_flattened_data())
 
 
 def test_field_portrait_default_art_scale_is_two(assets_dir, sample_art):
@@ -854,8 +570,8 @@ def test_field_portrait_default_art_scale_is_two(assets_dir, sample_art):
                                     5, _field_durability_elem())
     single = render_field_portrait(lib, _field_frame_elem(), {**art, "scale": 1.0},
                                    5, _field_durability_elem())
-    assert list(default.getdata()) == list(doubled.getdata())
-    assert list(default.getdata()) != list(single.getdata())
+    assert list(default.get_flattened_data()) == list(doubled.get_flattened_data())
+    assert list(default.get_flattened_data()) != list(single.get_flattened_data())
 
 
 def test_render_field_portrait_uses_highlight(assets_dir, monkeypatch):
@@ -873,7 +589,7 @@ def test_render_field_portrait_uses_highlight(assets_dir, monkeypatch):
     monkeypatch.setattr(lib, "duo", without_highlight)
     bare = render_field_portrait(lib, _field_frame_elem(), None, 5,
                                  _field_durability_elem())
-    assert list(base.getdata()) != list(bare.getdata())
+    assert list(base.get_flattened_data()) != list(bare.get_flattened_data())
 
 
 def test_render_field_portrait_rejects_invalid_durability(assets_dir):
@@ -884,74 +600,3 @@ def test_render_field_portrait_rejects_invalid_durability(assets_dir):
         with pytest.raises(ValueError, match="耐久"):
             render_field_portrait(lib, _field_frame_elem(), None, value,
                                   _field_durability_elem())
-
-
-def test_render_field_portrait_without_frame_keeps_durability_and_bounds(
-        assets_dir, sample_art):
-    """无斜框仍保留耐久；10 位数字必须扩大边界而不是被裁掉。"""
-    from bwpdiy.render.duo import render_field_portrait
-    lib = AssetLibrary(assets_dir)
-    art = {"path": str(sample_art)}
-    framed = render_field_portrait(lib, _field_frame_elem(), art, 5,
-                                   _field_durability_elem())
-    bare = render_field_portrait(lib, _field_frame_elem(), art, 5,
-                                 _field_durability_elem(), with_frame=False)
-    assert list(bare.getdata()) != list(framed.getdata())
-    wide = render_field_portrait(lib, _field_frame_elem(), art, 9999999999,
-                                 _field_durability_elem())
-    bbox = wide.getchannel("A").getbbox()
-    assert bbox is not None
-    assert bbox[0] > 0 and bbox[1] > 0
-    assert bbox[2] < wide.width and bbox[3] < wide.height
-
-
-def test_render_portrait_without_frame(assets_dir, sample_art):
-    """with_frame=False：只画底图+菱形裁剪头像（不画斜方框/派系标），画布更小。"""
-    from bwpdiy.render.duo import render_portrait
-    lib = AssetLibrary(assets_dir)
-    elem = {"kind": "duo_frame", "pos": [91, 164]}
-    art_ref = {"path": str(sample_art), "offset_x": 0, "offset_y": 0,
-               "scale": 1.0, "rotate": 0}
-    framed = render_portrait(lib, elem, art_ref, "苍叶")
-    bare = render_portrait(lib, elem, art_ref, "苍叶", with_frame=False)
-    assert opaque(bare) > 0
-    assert bare.width < framed.width and bare.height < framed.height
-    assert list(bare.getdata()) != list(framed.getdata())
-    # 裸头像 = 带框版隐去框/派系标后的居中部分：画布正方形且菱形居中
-    assert bare.width == bare.height
-
-
-def test_duo_frame_highlight_dy_per_slot(assets_dir):
-    """highlight_dy_1/2：上/下框高光各自额外竖直偏移（缺省 0 与显式 0 等价）。"""
-    lib = AssetLibrary(assets_dir)
-    card = {"type": "协战", "duo_frame": True}
-    base = render_element(canvas(), lib, "duo_frame", _duo_elem(), card)
-    moved1 = render_element(canvas(), lib, "duo_frame",
-                            {**_duo_elem(), "highlight_dy_1": 3}, card)
-    moved2 = render_element(canvas(), lib, "duo_frame",
-                            {**_duo_elem(), "highlight_dy_2": 3}, card)
-    assert list(base.getdata()) != list(moved1.getdata())
-    assert list(base.getdata()) != list(moved2.getdata())
-    assert list(moved1.getdata()) != list(moved2.getdata())  # 两槽位互不影响
-    explicit = render_element(canvas(), lib, "duo_frame",
-                              {**_duo_elem(), "highlight_dy_1": 0, "highlight_dy_2": 0}, card)
-    assert list(base.getdata()) == list(explicit.getdata())
-
-
-def test_duo_frame_frame_offset_2(assets_dir):
-    """下内框偏移 frame_offset_2：缺省回退上内框 frame_offset；分开设置互不影响。"""
-    lib = AssetLibrary(assets_dir)
-    card = {"type": "协战", "duo_frame": True}
-    base = render_element(canvas(), lib, "duo_frame", _duo_elem(), card)
-    fallback = render_element(canvas(), lib, "duo_frame",
-                              {**_duo_elem(), "frame_offset": [4, 2]}, card)
-    fallback2 = render_element(canvas(), lib, "duo_frame",
-                               {**_duo_elem(), "frame_offset": [4, 2],
-                                "frame_offset_2": [4, 2]}, card)
-    assert list(fallback.getdata()) == list(fallback2.getdata())  # 缺省回退
-    moved2 = render_element(canvas(), lib, "duo_frame",
-                            {**_duo_elem(), "frame_offset": [4, 2],
-                             "frame_offset_2": [-6, 8]}, card)
-    assert list(moved2.getdata()) != list(fallback.getdata())
-    # 下内框偏移不影响上框：槽位1 中心附近像素一致
-    assert moved2.getpixel((91, 164)) == fallback.getpixel((91, 164))

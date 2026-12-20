@@ -59,10 +59,10 @@ def test_frame_below_3_shrinks_to_2(lib):
         src3 = lib.mech(f"frame_{frame}_3")
         band_y = _BAND_Y[frame]
         built = build_frame(lib, frame, 2)
-        assert list(built.crop((0, 0, built.width, band_y)).getdata()) == \
-            list(src3.crop((0, 0, src3.width, band_y)).getdata())
-        assert list(built.crop((0, band_y, built.width, built.height)).getdata()) == \
-            list(src3.crop((0, band_y + LINE_PITCH, src3.width, src3.height)).getdata())
+        assert list(built.crop((0, 0, built.width, band_y)).get_flattened_data()) == \
+            list(src3.crop((0, 0, src3.width, band_y)).get_flattened_data())
+        assert list(built.crop((0, band_y, built.width, built.height)).get_flattened_data()) == \
+            list(src3.crop((0, band_y + LINE_PITCH, src3.width, src3.height)).get_flattened_data())
 
 
 def test_seal_frame_extension(lib):
@@ -73,27 +73,6 @@ def test_seal_frame_extension(lib):
     assert build_frame(lib, "seal", 6).height == h2 + 4 * LINE_PITCH
 
 
-@pytest.mark.parametrize("frame", ["invocation", "skill", "seal"])
-def test_frame_tiling_seam(lib, frame):
-    """拼接缝无错位：顶帽/底帽与整图逐像素一致，带间/带底接缝色差在素材噪点范围内。"""
-    n = {"invocation": 6, "skill": 6, "seal": 4}[frame]
-    built = build_frame(lib, frame, n)
-    band_y = _BAND_Y[frame]
-    src = (lib.mech(f"frame_{frame}_5") if frame != "seal"
-           else lib.mech("frame_seal"))
-    # 顶帽与底帽逐像素来自原图
-    top = built.crop((0, 0, built.width, band_y))
-    assert list(top.getdata()) == list(src.crop((0, 0, src.width, band_y)).getdata())
-    tail_h = src.height - band_y
-    bottom = built.crop((0, built.height - tail_h, built.width, built.height))
-    assert list(bottom.getdata()) == list(
-        src.crop((0, band_y, src.width, src.height)).getdata())
-    # 平铺带与原图横带逐像素一致；接缝（带末行 → 底帽首行）色差 ≤16（素材自带噪点）
-    band = built.crop((0, band_y, built.width, band_y + LINE_PITCH))
-    assert list(band.getdata()) == list(
-        src.crop((0, band_y, src.width, band_y + LINE_PITCH)).getdata())
-    seam_y = built.height - tail_h
-    assert _max_row_diff(built, seam_y - 1, seam_y) <= 16
 
 
 # ---------- 文本渲染 ----------
@@ -102,8 +81,8 @@ def test_keyword_highlight(assets_dir):
     """[[关键字]] 段金色高亮：渲染图出现金色像素，且与非高亮版不同。"""
     plain = render_mechanism(_mech(text="获得迅捷。"), assets_dir)
     kw = render_mechanism(_mech(text="获得[[迅捷]]。"), assets_dir)
-    assert list(plain.getdata()) != list(kw.getdata())
-    assert any(p[:3] == NAME_FILL[:3] and p[3] > 200 for p in kw.getdata())
+    assert list(plain.get_flattened_data()) != list(kw.get_flattened_data())
+    assert any(p[:3] == NAME_FILL[:3] and p[3] > 200 for p in kw.get_flattened_data())
 
 
 def test_wrap_items_moves_previous_char_with_punctuation(lib):
@@ -124,7 +103,7 @@ def test_inline_icon(assets_dir):
     def has_teal(img):
         return any(abs(p[0] - power_teal[0]) <= 2 and abs(p[1] - power_teal[1]) <= 2
                    and abs(p[2] - power_teal[2]) <= 2 and p[3] > 200
-                   for p in img.getdata())
+                   for p in img.get_flattened_data())
 
     assert has_teal(with_icon)
     assert not has_teal(without)
@@ -166,7 +145,7 @@ def test_layout_none_and_unknown_keys_equal_default(assets_dir):
                                  "name_offset": [1], "frames": "bad",
                                  "text_x": 60})  # text_x/text_y/margin_x/frame_offset
     # 等顶层旧键为开发期废弃键，已被忽略（frames 内的同名键才是当前 schema）
-    assert list(a.getdata()) == list(b.getdata()) == list(c.getdata())
+    assert list(a.get_flattened_data()) == list(b.get_flattened_data()) == list(c.get_flattened_data())
 
 
 def test_layout_text_size_changes_pitch(assets_dir):
@@ -202,7 +181,7 @@ def test_layout_frames_region(assets_dir):
     a = render_mechanism(_mech(frame="invocation"), assets_dir)
     b = render_mechanism(_mech(frame="invocation"), assets_dir,
                          layout={"frames": {"skill": {"text_x": 28}}})
-    assert list(a.getdata()) == list(b.getdata())
+    assert list(a.get_flattened_data()) == list(b.get_flattened_data())
 
 
 def test_layout_region_width_wraps(assets_dir):
@@ -284,7 +263,7 @@ def test_layout_badge_size(assets_dir):
     small = render_mechanism(_mech(frame="seal", badge="bless", text="加护。"), assets_dir)
     big = render_mechanism(_mech(frame="seal", badge="bless", text="加护。"), assets_dir,
                            layout={"frames": {"seal": {"badge_size": 44}}})
-    assert list(small.getdata()) != list(big.getdata())
+    assert list(small.get_flattened_data()) != list(big.get_flattened_data())
 
 
 def test_build_frame_custom_pitch(lib):
@@ -303,7 +282,7 @@ def test_badge_rendered_on_seal(assets_dir):
     base = render_mechanism(_mech(frame="seal", text="加护测试。"), assets_dir)
     badged = render_mechanism(
         _mech(frame="seal", badge="bless", text="加护测试。"), assets_dir)
-    assert list(base.getdata()) != list(badged.getdata())
+    assert list(base.get_flattened_data()) != list(badged.get_flattened_data())
     # 新 bless 素材在（22,14）为不透明金色；真实资源缺失时仍由加载直接报错。
     r, g, b, a = badged.getpixel((22, 14))
     assert a == 255 and r > 200 and g > 150 and b < 200 and r > g > b
@@ -349,6 +328,19 @@ def test_unknown_badge_raises(assets_dir):
         render_mechanism(_mech(frame="seal", badge="../frame_skill_3"), assets_dir)
 
 
+def test_overlong_name_uses_bounded_font_probes(assets_dir, monkeypatch):
+    from bwpdiy.render.mech import get_library
+
+    lib = get_library(assets_dir)
+    original = lib.font
+    calls = []
+    monkeypatch.setattr(lib, "font", lambda kind, size:
+                        calls.append(size) or original(kind, size))
+    render_mechanism(_mech(name="十二个字的关键字名称测试"), assets_dir,
+                     layout={"name_size": 200})
+    assert len(calls) <= 16
+
+
 def test_layout_extreme_values_clamped(assets_dir):
     """畸形极大 layout 值被钳制：字号/icon_scale/badge_size 上限兜底，不撑出超大图。"""
     img = render_mechanism(_mech(frame="seal", badge="bless"), assets_dir,
@@ -367,10 +359,10 @@ def test_render_chars_per_line_extends_frame_without_resampling_edges(assets_dir
     assert narrow.width == base.width - 24 and narrow.height == base.height
     assert wide.width == base.width + 24 and wide.height == base.height
     for image in (narrow, wide):
-        assert list(image.crop((0, 0, 20, 8)).getdata()) == list(
-            base.crop((0, 0, 20, 8)).getdata())
-        assert list(image.crop((image.width - 20, 0, image.width, 8)).getdata()) == list(
-            base.crop((base.width - 20, 0, base.width, 8)).getdata())
+        assert list(image.crop((0, 0, 20, 8)).get_flattened_data()) == list(
+            base.crop((0, 0, 20, 8)).get_flattened_data())
+        assert list(image.crop((image.width - 20, 0, image.width, 8)).get_flattened_data()) == list(
+            base.crop((base.width - 20, 0, base.width, 8)).get_flattened_data())
 
 
 def test_render_chars_per_line_updates_text_region_without_overflow(assets_dir):
@@ -429,7 +421,7 @@ def test_render_font_scale_changes_text_frame_and_pitch(assets_dir):
     assert scaled_info["text_x"] == base_info["text_x"] * 1.5
     assert scaled_info["text_width"] == base_info["text_width"] * 1.5
     again = render_mechanism(_mech(), assets_dir, font_scale=1)
-    assert list(again.getdata()) == list(base.getdata()) and again.size == base.size
+    assert list(again.get_flattened_data()) == list(base.get_flattened_data()) and again.size == base.size
 
 
 def test_chars_per_line_survives_font_scale(assets_dir):

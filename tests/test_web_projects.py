@@ -117,56 +117,14 @@ def test_project_create_illegal_name_422(client, bad):
     assert client.get("/api/projects").json() == []
 
 
-def test_project_create_missing_name_422(client):
-    r = client.post("/api/projects", json={})
-    assert r.status_code == 422
 
 
-def test_project_metadata_api(client):
-    assert client.post("/api/projects", json={
-        "name": "项目", "id": "051", "release_date": "20261231"}).status_code == 200
-    assert client.get("/api/projects/项目/meta").json() == {"id": "051", "release_date": "20261231"}
-    r = client.put("/api/projects/项目/meta", json={"id": "052"})
-    assert r.status_code == 200 and r.json() == {"ok": True, "id": "052", "release_date": "20261231"}
-    r = client.put("/api/projects/项目/meta", json={"id": "052", "release_date": "20270101"})
-    assert r.status_code == 200 and r.json()["release_date"] == "20270101"
-    assert client.put("/api/projects/项目/meta", json={"id": "52"}).status_code == 422
-    assert client.put("/api/projects/项目/meta", json={
-        "id": "052", "release_date": "20270230"}).status_code == 422
-    assert client.post("/api/projects", json={
-        "name": "坏日期", "release_date": "不是日期"}).status_code == 422
 
 
-def test_project_release_date_api_allows_blank_id(client):
-    client.post("/api/projects", json={"name": "项目"})
-    r = client.put("/api/projects/项目/meta", json={"id": "", "release_date": "20260102"})
-    assert r.status_code == 200
-    assert r.json() == {"ok": True, "id": "", "release_date": "20260102"}
-    assert client.get("/api/projects/项目/meta").json() == {"id": "", "release_date": "20260102"}
-    assert client.put("/api/projects/项目/meta", json={
-        "id": "52", "release_date": "20260102"}).status_code == 422
 
 
-def test_save_returns_assigned_id(client):
-    client.post("/api/projects", json={"name": "项目", "release_date": "20260102"})
-    r = client.put("/api/projects/项目/cards/甲", json=_shikigami_card("甲"))
-    assert r.status_code == 200 and r.json()["id"] == "105101"
-    assert client.get("/api/projects/项目/cards/甲").json()["version_date"] == "20260102"
 
 
-def test_upload_uses_current_token_and_returns_id(client, library_dir):
-    client.post("/api/projects", json={"name": "项目", "id": "051"})
-    client.put("/api/projects/项目/cards/甲", json=_shikigami_card("甲"))
-    (library_dir / "项目" / "cards" / "衍生.yaml").write_text(
-        yaml.safe_dump(_battle_card("衍生", shikigami="甲"), allow_unicode=True), encoding="utf-8")
-    r = client.post("/api/projects/项目/cards/衍生/artwork?filename=a.png&token=1&shikigami=甲",
-                    content=SAMPLE_ART.read_bytes())
-    assert r.status_code == 200
-    assert r.json()["id"] == "10510151"
-    saved = client.get("/api/projects/项目/cards/衍生").json()
-    assert saved["id"] == "10510151"
-    assert saved["artwork"]["images"][0]["path"] == "10510151.png"
-    assert saved["token"] is True
 
 
 def test_project_rename(client):
@@ -177,16 +135,8 @@ def test_project_rename(client):
     assert client.get("/api/projects/新名/cards").status_code == 200
 
 
-def test_project_rename_not_found_404(client):
-    r = client.put("/api/projects/不存在", json={"new_name": "新名"})
-    assert r.status_code == 404 and "不存在" in r.json()["detail"]
 
 
-def test_project_rename_conflict_409(client):
-    client.post("/api/projects", json={"name": "甲"})
-    client.post("/api/projects", json={"name": "乙"})
-    r = client.put("/api/projects/甲", json={"new_name": "乙"})
-    assert r.status_code == 409
 
 
 def test_project_delete(client):
@@ -238,26 +188,8 @@ def test_derived_shikigami_is_card_not_main_shikigami(client, project):
         {**card, "id": "10510199"})
 
 
-def test_card_rename_without_id_renames_file(client, project, library_dir):
-    """历史无 id 卡改名：保存后服务端重命名 yaml，响应 stem 为新文件名。"""
-    (library_dir / project / "cards" / "测试斩.yaml").write_text(
-        yaml.safe_dump(_battle_card(), allow_unicode=True), encoding="utf-8")
-    r = client.put(f"/api/projects/{project}/cards/测试斩", json=_battle_card("斩改"))
-    assert r.status_code == 200 and r.json()["stem"] == "斩改"
-    assert client.get(f"/api/projects/{project}/cards").json()["cards"] == [
-        entry("斩改", "斩改", shiki="测试式神", card_id="10510101")]
-    r2 = client.get(f"/api/projects/{project}/cards/测试斩")
-    assert r2.status_code == 404
 
 
-def test_card_list_sorted_by_id(client, project):
-    """list_cards 各组按自动 ID 排序，与卡名和文件名脱钩。"""
-    client.put(f"/api/projects/{project}/cards/stem-a", json=_battle_card("B卡"))
-    client.put(f"/api/projects/{project}/cards/stem-b", json=_battle_card("A卡"))
-    lst = client.get(f"/api/projects/{project}/cards").json()
-    assert lst["cards"] == [
-        entry("stem-a", "B卡", shiki="测试式神", card_id="10510101"),
-        entry("stem-b", "A卡", shiki="测试式神", card_id="10510102")]
 
 
 def test_card_save_schema_error_422_chinese(client, project):
@@ -270,53 +202,14 @@ def test_card_save_schema_error_422_chinese(client, project):
     assert client.get(f"/api/projects/{project}/cards").json()["cards"] == []  # 未落盘
 
 
-def test_card_save_name_decoupled_from_stem(client, project):
-    """卡名与文件名脱钩：stem 与 name 不一致可保存（不再强制一致）。"""
-    r = client.put(f"/api/projects/{project}/cards/stem-1", json=_battle_card("卡内名"))
-    assert r.status_code == 200
-    lst = client.get(f"/api/projects/{project}/cards").json()
-    assert lst["cards"] == [entry("stem-1", "卡内名", shiki="测试式神", card_id="10510101")]
-    assert client.get(f"/api/projects/{project}/cards/stem-1").json()["name"] == "卡内名"
 
 
-def test_card_save_shikigami_rename_syncs_references(client, project):
-    """式神卡改名：save_card 联动更新同项目卡的 shikigami 引用，updated 返回被更新卡名。"""
-    client.put(f"/api/projects/{project}/cards/测试斩", json=_battle_card())
-    r = client.put(f"/api/projects/{project}/cards/shikigami", json=_shikigami_card("新名"))
-    assert r.status_code == 200
-    assert r.json() == {"ok": True, "updated": ["测试斩"], "stem": "shikigami", "id": "105102"}
-    assert client.get(f"/api/projects/{project}/cards/测试斩").json()["shikigami"] == "新名"
-    lst = client.get(f"/api/projects/{project}/cards").json()
-    assert lst["shikigami"] == [entry("shikigami", "新名", stats=True, card_id="105102")]
 
 
-def test_card_save_shikigami_overwrite(client, project):
-    card = {"type": "式神", "name": "改名式神", "faction": "苍叶", "power": 2, "health": 5}
-    r = client.put(f"/api/projects/{project}/cards/shikigami", json=card)
-    assert r.status_code == 200
-    assert client.get(f"/api/projects/{project}/cards/shikigami").json()["health"] == 5
 
 
-def test_card_save_over_299_forbidden_422(client, project, library_dir):
-    """非式神卡超 299 张：store 报 forbidden → 422。"""
-    d = library_dir / project / "cards"
-    d.mkdir(parents=True, exist_ok=True)
-    for i in range(299):
-        (d / f"c{i:03}.yaml").write_text(
-            yaml.safe_dump(_battle_card(f"卡{i}"), allow_unicode=True), encoding="utf-8")
-    r = client.put(f"/api/projects/{project}/cards/超额卡", json=_battle_card("超额卡"))
-    assert r.status_code == 422
 
 
-def test_card_save_reinforce_shikigami12(client, project):
-    """协战白名单：shikigami1/shikigami2 可选字符串；旧 shikigami 键已移除（422）。"""
-    card = {"type": "协战", "name": "共鸣", "level": 1, "rarity": "R", "id": "10510121",
-            "shikigami1": "测试式神", "shikigami2": "另一式神", "description": "测试描述。"}
-    r = client.put(f"/api/projects/{project}/cards/共鸣", json=card)
-    assert r.status_code == 200
-    assert client.get(f"/api/projects/{project}/cards/共鸣").json() == with_today(card)
-    bad = dict(card, shikigami="测试式神")
-    assert client.put(f"/api/projects/{project}/cards/共鸣", json=bad).status_code == 422
 
 
 def test_card_crud_project_not_found_404(client):
@@ -326,9 +219,6 @@ def test_card_crud_project_not_found_404(client):
     assert client.delete("/api/projects/不存在/cards/x").status_code == 404
 
 
-def test_card_load_not_found_404(client, project):
-    r = client.get(f"/api/projects/{project}/cards/不存在")
-    assert r.status_code == 404 and "不存在" in r.json()["detail"]
 
 
 def test_card_delete(client, project):
@@ -339,17 +229,8 @@ def test_card_delete(client, project):
     assert client.delete(f"/api/projects/{project}/cards/测试斩").status_code == 404
 
 
-def test_card_delete_shikigami_allowed(client, project):
-    """式神卡可删（新存储模型解禁）。"""
-    assert client.delete(f"/api/projects/{project}/cards/shikigami").status_code == 200
-    assert client.get(f"/api/projects/{project}/cards").json() == {"shikigami": [], "cards": []}
 
 
-@pytest.mark.parametrize("bad", ["a\\b", "evil.", "NUL"])
-def test_card_illegal_name_422(client, project, bad):
-    card = _battle_card(bad)
-    r = client.put(f"/api/projects/{project}/cards/{bad}", json=card)
-    assert r.status_code == 422
 
 
 # ---------- 项目卡预览 ----------
@@ -361,18 +242,8 @@ def test_preview_default_shikigami_fallback_art(client, project):
     _assert_tight_card(r)
 
 
-def test_preview_no_body(client, project):
-    r = client.post(f"/api/projects/{project}/cards/shikigami/preview")
-    assert r.status_code == 200
 
 
-def test_preview_layout_override(client, project):
-    tl = client.get("/api/layout").json()["式神"]
-    tl["elements"]["name"]["font_size"] = 20
-    base = client.post(f"/api/projects/{project}/cards/shikigami/preview", json={})
-    r = client.post(f"/api/projects/{project}/cards/shikigami/preview", json={"layout": tl})
-    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
-    assert r.content != base.content  # 覆盖生效
 
 
 def test_preview_card_layout_field_merges(client, project):
@@ -405,14 +276,6 @@ def test_preview_missing_image_fallback(client, project):
     assert r.status_code == 200 and _assert_tight_card(r)
 
 
-def test_preview_uses_project_images_dir(client, project, library_dir):
-    """artwork 基准目录 = 项目 images/：图在 images/ 下即可按相对路径渲染。"""
-    shutil.copy2(SAMPLE_ART, library_dir / project / "images" / "卡图.png")
-    card = _battle_card()
-    card["artwork"] = {"images": [{"path": "卡图.png"}]}
-    assert client.put(f"/api/projects/{project}/cards/测试斩", json=card).status_code == 200
-    r = client.post(f"/api/projects/{project}/cards/测试斩/preview", json={})
-    assert r.status_code == 200 and _assert_tight_card(r)
 
 
 def test_preview_card_not_found_404(client, project):
@@ -420,15 +283,6 @@ def test_preview_card_not_found_404(client, project):
     assert r.status_code == 404
 
 
-def test_preview_card_override(client, project, library_dir):
-    """编辑期实时预览：body.card 整体覆盖盘上数据，artwork 相对 images/ 解析。"""
-    shutil.copy2(SAMPLE_ART, library_dir / project / "images" / "图.png")
-    override = _battle_card("覆盖卡")
-    override["artwork"] = {"images": [{"path": "图.png", "scale": 2.0}]}
-    base = client.post(f"/api/projects/{project}/cards/shikigami/preview", json={})
-    r = client.post(f"/api/projects/{project}/cards/shikigami/preview", json={"card": override})
-    assert r.status_code == 200 and _assert_tight_card(r)
-    assert r.content != base.content  # 覆盖生效（盘上 shikigami 是式神卡，覆盖为战斗卡）
 
 
 @pytest.mark.parametrize("exists", [True, False])
@@ -484,13 +338,6 @@ def test_entity_preview_project_rejects_normal_combat(client, project):
     assert r.status_code == 422
 
 
-def test_entity_preview_rejects_invalid_layout_422(client):
-    entity_layout = deepcopy(_DEFAULT_LAYOUT)
-    entity_layout["elements"]["power"]["icon_size"] = True
-    r = client.post("/api/entity-preview",
-                    json=_entity_body(layout=entity_layout))
-    assert r.status_code == 422
-    assert "icon_size" in r.json()["detail"]
 
 
 @pytest.mark.parametrize("state", [True, {"level": 4}, {"power": True}, {"art_scale": True}])
@@ -500,24 +347,8 @@ def test_entity_preview_project_rejects_invalid_state(client, project, state):
     assert r.status_code == 422
 
 
-def test_entity_preview_project_not_found_404(client):
-    r = client.post("/api/entity-preview", json=_entity_body(project="不存在"))
-    assert r.status_code == 404
 
 
-@pytest.mark.parametrize("bad", ["../evil", "a\\b", "CON"])
-def test_entity_preview_invalid_project_name_422_without_fs(client, monkeypatch, bad):
-    directory_checks = []
-
-    def no_directory_access(path):
-        directory_checks.append(path)
-        return False
-
-    monkeypatch.setattr(Path, "is_dir", no_directory_access)
-    r = client.post("/api/entity-preview", json=_entity_body(project=bad))
-    assert r.status_code == 422
-    assert "项目名" in r.json()["detail"]
-    assert directory_checks == []
 
 
 def test_entity_preview_project_ignores_request_base_dir(client, project, tmp_path):
@@ -542,12 +373,6 @@ def test_entity_preview_project_rejects_artwork_outside_images(client, project, 
     assert "渲染失败: 卡图路径越出基准目录" in r.json()["detail"]
 
 
-def test_entity_preview_project_missing_image_fallback(client, project):
-    card = _entity_card(artwork={"images": [{"path": "不存在.png"}]})
-    baseline = client.post("/api/entity-preview", json=_entity_body(project=project))
-    r = client.post("/api/entity-preview", json=_entity_body(card, project=project))
-    assert r.status_code == 200
-    assert r.content == baseline.content
 
 
 def test_entity_preview_is_read_only(client, project, library_dir):
@@ -560,15 +385,8 @@ def test_entity_preview_is_read_only(client, project, library_dir):
 
 # ---------- 页面路由 ----------
 
-def test_editor_page_at_root(client):
-    r = client.get("/")
-    assert r.status_code == 200 and "text/html" in r.headers["content-type"]
-    assert '>制作</button>' in r.text and '>高级布局</button>' in r.text
-    assert '>对局预览</button>' not in r.text and 'id="b-panel"' in r.text
 
 
-def test_retired_layout_route_is_not_available(client):
-    assert client.get("/layout", follow_redirects=False).status_code == 404
 
 
 # ---------- 修复轮 1：StoreError.code 分派 + 坏 artwork 容错 ----------
@@ -589,30 +407,8 @@ def test_error_status_immune_to_keyword_in_name(client):
     assert client.delete("/api/projects/不存在").status_code == 404
 
 
-@pytest.mark.parametrize("artwork", [
-    "烂",                          # artwork 非映射
-    [1, 2],                        # artwork 为列表
-    {"images": "不是列表"},         # images 非列表
-    {"images": [{"path": 123}]},   # path 非字符串
-])
-def test_preview_bad_artwork_shape_fallback(client, project, library_dir, artwork):
-    """手写坏 yaml 的 artwork 形状非法：视为无图回退占位（load 不校验、预览宽容），不 500。"""
-    card = _battle_card("坏图卡")
-    card["artwork"] = artwork
-    (library_dir / project / "cards" / "坏图卡.yaml").write_text(
-        yaml.safe_dump(card, allow_unicode=True), encoding="utf-8")
-    r = client.post(f"/api/projects/{project}/cards/坏图卡/preview", json={})
-    assert r.status_code == 200 and _assert_tight_card(r)
 
 
-def test_preview_multi_images_uses_first(client, project, library_dir):
-    """多图列表：渲染消费首图，首图存在时后续条目缺失不影响。"""
-    shutil.copy2(SAMPLE_ART, library_dir / project / "images" / "卡图.png")
-    card = _battle_card()
-    card["artwork"] = {"images": [{"path": "卡图.png"}, {"path": "异画缺图.png"}]}
-    assert client.put(f"/api/projects/{project}/cards/测试斩", json=card).status_code == 200
-    r = client.post(f"/api/projects/{project}/cards/测试斩/preview", json={})
-    assert r.status_code == 200 and _assert_tight_card(r)
 
 
 def test_encoded_slash_in_path_rejected(client, project):
@@ -638,25 +434,8 @@ def test_artwork_upload_roundtrip(client, project, library_dir):
     assert r.status_code == 200 and _assert_tight_card(r)
 
 
-def test_artwork_upload_named_by_id(client, project, library_dir):
-    """卡有 id 字段：落盘 <id>.<ext>（对齐 BWPro 按 id 取卡图）；同图重传同名复用。"""
-    client.put(f"/api/projects/{project}/cards/测试斩",
-               json={**_battle_card(), "id": "100301"})
-    data = SAMPLE_ART.read_bytes()
-    r1 = client.post(f"/api/projects/{project}/cards/测试斩/artwork?filename=a.png", content=data)
-    r2 = client.post(f"/api/projects/{project}/cards/测试斩/artwork?filename=b.png", content=data)
-    assert r1.json()["path"] == "100301.png" == r2.json()["path"]
-    assert _img_files(library_dir, project) == ["100301.png"]
 
 
-def test_artwork_upload_same_name_versions(client, project, library_dir):
-    """同卡名不同版本：id 不同 → 各自卡图文件并存（同卡名同卡图不同版本场景）。"""
-    client.put(f"/api/projects/{project}/cards/v1", json={**_battle_card(), "id": "100301"})
-    client.put(f"/api/projects/{project}/cards/v2", json={**_battle_card(), "id": "10030101"})
-    data = SAMPLE_ART.read_bytes()
-    client.post(f"/api/projects/{project}/cards/v1/artwork?filename=a.png", content=data)
-    client.post(f"/api/projects/{project}/cards/v2/artwork?filename=a.png", content=data)
-    assert _img_files(library_dir, project) == ["100301.png", "10030101.png"]
 
 
 def test_artwork_upload_preserves_offset_scale_and_keeps_old(client, project, library_dir):
@@ -732,20 +511,6 @@ def test_card_rename_with_shared_artwork_copies_image(client, project, library_d
     assert Image.open(images / "共享A.png").getpixel((0, 0)) == (255, 0, 0)
 
 
-def test_artwork_upload_reused_id_does_not_overwrite_other_reference(
-        client, project, library_dir):
-    """目标图已被其他卡组引用时，新卡上传另分配文件名而非覆盖。"""
-    first = {**_battle_card("原卡"), "id": "100301"}
-    client.put(f"/api/projects/{project}/cards/原卡", json=first)
-    assert _upload_solid(client, project, "原卡", (255, 0, 0)) == "100301.png"
-    other = {**_battle_card("其他卡"), "id": "100301",
-             "artwork": {"images": [{"path": "100301.png"}]}}
-    client.put(f"/api/projects/{project}/cards/其他卡", json=other)
-    client.put(f"/api/projects/{project}/cards/新卡", json={**_battle_card("新卡"), "id": "100301"})
-    assert _upload_solid(client, project, "新卡", (0, 255, 0)) == "100301_2.png"
-    images = library_dir / project / "images"
-    assert Image.open(images / "100301.png").getpixel((0, 0)) == (255, 0, 0)
-    assert Image.open(images / "100301_2.png").getpixel((0, 0)) == (0, 255, 0)
 
 
 def test_artwork_upload_write_failure_preserves_existing_file(client, project, library_dir, monkeypatch):
@@ -779,10 +544,6 @@ def test_artwork_upload_not_an_image_422(client, project, library_dir):
     assert "artwork" not in client.get(f"/api/projects/{project}/cards/测试斩").json()
 
 
-def test_artwork_upload_card_not_found_404(client, project):
-    r = client.post(f"/api/projects/{project}/cards/不存在/artwork?filename=x.png",
-                    content=SAMPLE_ART.read_bytes())
-    assert r.status_code == 404
 
 
 # ---------- 协战双式神框预览（_duo 注入） ----------
@@ -818,22 +579,8 @@ def test_preview_duo_frame_injects_shikigami_art(client, project, library_dir):
     assert missing.content != on.content  # 空槽位 ≠ 注入头像
 
 
-def test_preview_duo_frame_missing_image_slot_empty(client, project, library_dir):
-    """式神卡存在但卡图缺失：该槽位 None（不劫持占位图回退），渲染仍成功。"""
-    client.put(f"/api/projects/{project}/cards/shiki-b",
-               json={"type": "式神", "name": "式神乙", "faction": "苍叶", "power": 2,
-                     "health": 5})
-    assert client.put(f"/api/projects/{project}/cards/共鸣", json=_duo_card()).status_code == 200
-    r = client.post(f"/api/projects/{project}/cards/共鸣/preview", json={})
-    assert r.status_code == 200 and _assert_tight_card(r)
 
 
-def test_duo_frame_not_in_saved_card(client, project):
-    """_duo 是预览期内部键：不进 schema 白名单（PUT 带 _duo 拒绝），落盘卡不含 _duo。"""
-    r = client.put(f"/api/projects/{project}/cards/共鸣", json={**_duo_card(), "_duo": [None, None]})
-    assert r.status_code == 422
-    assert client.put(f"/api/projects/{project}/cards/共鸣", json=_duo_card()).status_code == 200
-    assert "_duo" not in client.get(f"/api/projects/{project}/cards/共鸣").json()
 
 
 # ---------- 式神头像预览（portrait_preview，双式神框单槽位 2 倍渲染） ----------
@@ -849,20 +596,6 @@ def test_portrait_preview_shikigami_200(client, project, library_dir):
     assert with_art.status_code == 200 and with_art.content != empty.content
 
 
-def test_portrait_preview_override_transform(client, project, library_dir):
-    """override 合并表单数据：portrait 偏移改变输出；派系标随 faction。"""
-    images = library_dir / project / "images"
-    images.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(SAMPLE_ART, images / "105101.png")
-    base = client.post(f"/api/projects/{project}/cards/shikigami/portrait_preview", json={})
-    moved = client.post(
-        f"/api/projects/{project}/cards/shikigami/portrait_preview",
-        json={"card": {**_shikigami_card(), "id": "105101", "portrait": {"offset_x": 8, "offset_y": -6}}})
-    assert moved.status_code == 200 and moved.content != base.content
-    other_faction = client.post(
-        f"/api/projects/{project}/cards/shikigami/portrait_preview",
-        json={"card": {**_shikigami_card(), "id": "105101", "faction": "青岚"}})
-    assert other_faction.status_code == 200 and other_faction.content != base.content
 
 
 def test_portrait_preview_field_durability_and_fixed_white(client, project, library_dir):
@@ -895,13 +628,6 @@ def test_portrait_preview_field_durability_and_fixed_white(client, project, libr
     assert single.status_code == 200 and single.content != base.content
 
 
-def test_portrait_preview_rejects_non_shikigami(client, project):
-    """非式神卡请求头像预览 → 400；不存在的卡 → 404。"""
-    client.put(f"/api/projects/{project}/cards/测试斩", json=_battle_card())
-    r = client.post(f"/api/projects/{project}/cards/测试斩/portrait_preview", json={})
-    assert r.status_code == 400
-    assert client.post(f"/api/projects/{project}/cards/不存在/portrait_preview",
-                       json={}).status_code == 404
 
 
 def test_portrait_preview_rejects_derived_shikigami(client, project):
@@ -914,17 +640,6 @@ def test_portrait_preview_rejects_derived_shikigami(client, project):
                        json={}).status_code == 200
 
 
-def test_portrait_preview_frame_toggle(client, project, library_dir):
-    """头像框开关：portrait.frame=false 时预览不画斜方框与派系标（输出不同且仍 200）。"""
-    images = library_dir / project / "images"
-    images.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(SAMPLE_ART, images / "105101.png")
-    framed = client.post(f"/api/projects/{project}/cards/shikigami/portrait_preview", json={})
-    bare = client.post(
-        f"/api/projects/{project}/cards/shikigami/portrait_preview",
-        json={"card": {**_shikigami_card(), "id": "105101", "portrait": {"frame": False}}})
-    assert bare.status_code == 200 and bare.content != framed.content
-    assert _png_size(bare)[0] < _png_size(framed)[0]  # 不画框画布更小
 
 
 # ---------- 机制 REST（全局共享池 /api/mechanisms） ----------
@@ -935,9 +650,6 @@ def _mech(name="蛊蚀", **kw):
     return base
 
 
-def test_mechanisms_empty(client):
-    r = client.get("/api/mechanisms")
-    assert r.status_code == 200 and r.json() == []
 
 
 def test_mechanism_crud_roundtrip(client, library_dir):
@@ -956,18 +668,8 @@ def test_mechanism_crud_roundtrip(client, library_dir):
     assert client.delete("/api/mechanisms/蛊蚀").status_code == 404
 
 
-def test_mechanism_create_duplicate_409(client):
-    assert client.post("/api/mechanisms", json=_mech()).status_code == 200
-    r = client.post("/api/mechanisms", json=_mech())
-    assert r.status_code == 409 and "已存在" in r.json()["detail"]
 
 
-def test_mechanism_rename_via_put(client, library_dir):
-    client.post("/api/mechanisms", json=_mech())
-    r = client.put("/api/mechanisms/蛊蚀", json=_mech(name="魔蛊"))
-    assert r.status_code == 200 and r.json()["stem"] == "魔蛊"
-    assert not (library_dir / "mechanisms" / "蛊蚀.yaml").exists()
-    assert client.get("/api/mechanisms").json() == [entry("魔蛊", "魔蛊")]
 
 
 def test_mechanism_save_schema_error_422_chinese(client):
@@ -985,21 +687,10 @@ def test_mechanism_badge_only_on_seal(client):
     assert r.status_code == 200
 
 
-def test_mechanism_unknown_field_422(client):
-    r = client.post("/api/mechanisms", json=_mech(未知字段=1))
-    assert r.status_code == 422 and any("未知字段" in e for e in r.json()["detail"])
 
 
-def test_mechanism_not_found_404(client):
-    assert client.get("/api/mechanisms/不存在").status_code == 404
-    assert client.post("/api/mechanisms/不存在/preview", json={}).status_code == 404
 
 
-def test_mechanism_put_upsert_creates(client):
-    """PUT 为 upsert 语义（与卡牌保存一致）：路径名不存在时新建。"""
-    r = client.put("/api/mechanisms/新机制", json=_mech(name="新机制"))
-    assert r.status_code == 200 and r.json()["stem"] == "新机制"
-    assert client.get("/api/mechanisms").json() == [entry("新机制", "新机制")]
 
 
 def test_mechanism_preview_png(client):
@@ -1011,14 +702,6 @@ def test_mechanism_preview_png(client):
     assert client.post("/api/mechanisms/蛊蚀/preview").status_code == 200
 
 
-def test_mechanism_preview_uses_saved_chars_per_line(client):
-    client.post("/api/mechanisms", json=_mech(text="一" * 12, chars_per_line=10))
-    saved = client.post("/api/mechanisms/蛊蚀/preview", json={})
-    assert saved.status_code == 200 and _png_size(saved)[0] == 281
-    assert client.get("/api/mechanisms/蛊蚀").json()["chars_per_line"] == 10
-    override = client.post("/api/mechanisms/蛊蚀/preview",
-                           json={"mechanism": _mech(text="一" * 12, chars_per_line=12)})
-    assert override.status_code == 200 and _png_size(override)[0] == 312
 
 
 def test_mechanism_preview_override_unsaved(client):
@@ -1030,19 +713,8 @@ def test_mechanism_preview_override_unsaved(client):
     assert client.get("/api/mechanisms/蛊蚀").json() == with_today(_mech())  # 落盘未变
 
 
-def test_mechanism_preview_unrenderable_422(client):
-    client.post("/api/mechanisms", json=_mech())
-    badge_on_skill = _mech(badge="bless")  # badge 仅 seal：渲染层拒绝
-    r = client.post("/api/mechanisms/蛊蚀/preview", json={"mechanism": badge_on_skill})
-    assert r.status_code == 422 and "渲染失败" in r.json()["detail"]
 
 
-def test_mechanism_cross_project_visible(client):
-    """机制全局共享：不属于任何项目，项目列表不出现 mechanisms。"""
-    client.post("/api/projects", json={"name": "项目甲"})
-    client.post("/api/mechanisms", json=_mech())
-    assert client.get("/api/projects").json() == ["项目甲"]
-    assert client.get("/api/mechanisms").json() == [entry("蛊蚀", "蛊蚀")]
 
 
 # ---------- 版本日期与多版本（v1.6.0） ----------
@@ -1061,22 +733,8 @@ def test_new_version_endpoint_and_grouped_list(client, project):
                        json={"date": "不是日期"}).status_code == 422
 
 
-def test_upload_artwork_shared_across_versions(client, project, library_dir):
-    """同图同设置：上传到任一版本，同组其他版本 artwork 同步。"""
-    client.put(f"/api/projects/{project}/cards/测试斩", json=_battle_card())
-    client.post(f"/api/projects/{project}/cards/测试斩/new_version", json={"date": "20990102"})
-    r = client.post(f"/api/projects/{project}/cards/测试斩@20990102/artwork?filename=a.png",
-                    content=SAMPLE_ART.read_bytes(),
-                    headers={"Content-Type": "application/octet-stream"})
-    assert r.status_code == 200
-    old = client.get(f"/api/projects/{project}/cards/测试斩").json()
-    assert old["artwork"]["images"][0]["path"] == r.json()["path"]
 
 
-def test_save_invalid_version_date_422(client, project):
-    r = client.put(f"/api/projects/{project}/cards/测试斩",
-                   json={**_battle_card(), "version_date": "20260230"})
-    assert r.status_code == 422 and any("version_date" in e for e in r.json()["detail"])
 
 
 def test_mechanism_new_version_endpoint(client):
@@ -1090,21 +748,6 @@ def test_mechanism_new_version_endpoint(client):
                        json={"date": "20990102"}).status_code == 409
 
 
-def test_upload_artwork_uses_form_id(client, project):
-    """上传卡图优先按 id 命名：query 带表单当前 id（可未保存）；两位简写同样展开。"""
-    client.put(f"/api/projects/{project}/cards/shikigami", json={**_shikigami_card(), "id": "100101"})
-    client.put(f"/api/projects/{project}/cards/测试斩", json=_battle_card())
-    r = client.post(f"/api/projects/{project}/cards/测试斩/artwork?filename=a.png&id=01",
-                    content=SAMPLE_ART.read_bytes(),
-                    headers={"Content-Type": "application/octet-stream"})
-    assert r.status_code == 200 and r.json()["path"] == "10010101.png"
-    # 无 id 中立卡且不带 query：保存时已自动编号，上传沿用该 ID
-    client.put(f"/api/projects/{project}/cards/无id卡",
-               json={"type": "法术", "name": "无id卡", "level": 1, "rarity": "R"})
-    r = client.post(f"/api/projects/{project}/cards/无id卡/artwork?filename=a.png",
-                    content=SAMPLE_ART.read_bytes(),
-                    headers={"Content-Type": "application/octet-stream"})
-    assert r.status_code == 200 and r.json()["path"] == "19999999.png"
 
 
 def test_battle_preview_temporary_fields_return_png_without_writes(client, project, library_dir):

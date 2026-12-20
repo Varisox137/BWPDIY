@@ -99,6 +99,11 @@ def test_load_fonts(assets_dir):
     assert lib.font("desc", 18).size == 18
 
 
+def test_font_cache_shared_between_libraries(assets_dir):
+    first = AssetLibrary(assets_dir).font("desc", 19)
+    assert AssetLibrary(assets_dir).font("desc", 19) is first
+
+
 def test_missing_resource_raises(assets_dir):
     lib = AssetLibrary(assets_dir)
     with pytest.raises(FileNotFoundError) as e:

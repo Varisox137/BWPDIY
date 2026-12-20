@@ -17,7 +17,7 @@ from prototype.pyodide.server import (
 def serve_http(**options):
     handler = partial(PrototypeHandler, directory=str(PROTOTYPE_DIR))
     server = PrototypeServer(("127.0.0.1", 0), handler, **options)
-    thread = Thread(target=server.serve_forever, daemon=True)
+    thread = Thread(target=lambda: server.serve_forever(poll_interval=0.01), daemon=True)
     thread.start()
     connection = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
     try:
@@ -468,7 +468,7 @@ def test_online_font_archive_reduces_runtime_without_changing_font_paths():
 def test_static_server_serves_root_without_redirect():
     handler = partial(PrototypeHandler, directory=str(PROTOTYPE_DIR))
     server = PrototypeServer(("127.0.0.1", 0), handler)
-    thread = Thread(target=server.serve_forever, daemon=True)
+    thread = Thread(target=lambda: server.serve_forever(poll_interval=0.01), daemon=True)
     thread.start()
     try:
         connection = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
@@ -495,7 +495,7 @@ def test_static_server_serves_root_without_redirect():
 def test_tutorial_assets_are_public_static_files():
     handler = partial(PrototypeHandler, directory=str(PROTOTYPE_DIR))
     server = PrototypeServer(("127.0.0.1", 0), handler)
-    thread = Thread(target=server.serve_forever, daemon=True)
+    thread = Thread(target=lambda: server.serve_forever(poll_interval=0.01), daemon=True)
     thread.start()
     try:
         connection = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
@@ -514,7 +514,7 @@ def test_tutorial_assets_are_public_static_files():
 def test_static_server_only_exposes_prototype_root():
     handler = partial(PrototypeHandler, directory=str(PROTOTYPE_DIR))
     server = PrototypeServer(("127.0.0.1", 0), handler, abuse_limit=100)
-    thread = Thread(target=server.serve_forever, daemon=True)
+    thread = Thread(target=lambda: server.serve_forever(poll_interval=0.01), daemon=True)
     thread.start()
     try:
         connection = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
@@ -535,7 +535,7 @@ def test_static_server_only_exposes_prototype_root():
 def test_global_request_rate_limit():
     handler = partial(PrototypeHandler, directory=str(PROTOTYPE_DIR))
     server = PrototypeServer(("127.0.0.1", 0), handler, request_rate=1, request_burst=2)
-    thread = Thread(target=server.serve_forever, daemon=True)
+    thread = Thread(target=lambda: server.serve_forever(poll_interval=0.01), daemon=True)
     thread.start()
     try:
         connection = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
@@ -833,7 +833,7 @@ const fs = require('fs');
 const vm = require('vm');
 let attempts = 0;
 const context = {
-  URL, performance, Uint8Array, setTimeout,
+  URL, performance, Uint8Array, setTimeout: callback => callback(),
   self: {postMessage: () => {}},
   fetch: async () => {
     attempts += 1;

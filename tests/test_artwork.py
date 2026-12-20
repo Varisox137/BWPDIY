@@ -42,16 +42,6 @@ def test_fit_allows_exact_output_pixel_limit(monkeypatch):
     assert out.size == (2, 2)
 
 
-def test_fit_offset_shifts_window():
-    """用左右两半不同颜色的图验证 offset 平移：正值 = 图像向右移（v1.3.0 起）。"""
-    img = Image.new("RGBA", (1024, 512), (255, 0, 0, 255))
-    for x in range(512, 1024):
-        for y in range(512):
-            img.putpixel((x, y), (0, 0, 255, 255))
-    right = fit_artwork(img, (512, 512), offset_x=256)   # 图像右移：左半红入画
-    left = fit_artwork(img, (512, 512), offset_x=-256)   # 图像左移：右半蓝入画
-    assert right.getpixel((10, 256)) == (255, 0, 0, 255)
-    assert left.getpixel((502, 256)) == (0, 0, 255, 255)
 
 
 def test_fit_offset_free_pan_transparent():

@@ -1,5 +1,7 @@
+import json
 import shutil
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -27,6 +29,17 @@ def web_assets_copy(tmp_path_factory) -> Path:
     dst = tmp_path_factory.mktemp("web-assets") / "assets"
     shutil.copytree(ASSETS, dst)
     return dst
+
+
+@pytest.fixture(scope="session")
+def web_layout_json(tmp_path_factory) -> str:
+    """完整初始布局只序列化一次，各客户端仍写入独立 HOME。"""
+    from bwpdiy import resources
+    from bwpdiy.render.layout import load_layouts
+
+    home = tmp_path_factory.mktemp("web-layout-home")
+    with patch.object(resources.Path, "home", lambda: home):
+        return json.dumps(load_layouts(ASSETS), ensure_ascii=False)
 
 
 @pytest.fixture()

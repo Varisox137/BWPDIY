@@ -46,25 +46,52 @@ FRAME_CONTOUR_ERODE = 2  # px
 OBSTACLE_ALPHA = 128
 
 
-def _normalize_frame(frame: Image.Image, info: dict | None = None,
-                     canvas_size: tuple[int, int] = CARD_SIZE) -> Image.Image:
-    """牌框等比缩放到目标画布高并水平居中；默认 512×512。"""
-    if frame.size == canvas_size:
-        if info is not None:
-            info["anchor"] = (0, 0)
-        return frame
+_FRAME_GEOMETRY_CACHE = OrderedDict()
+_FRAME_GEOMETRY_LOCK = threading.RLock()
+
+
+def _frame_geometry(key, frame, builder, cache=True):
+    if not cache:
+        return builder()
+    key = (*key, id(frame))
+    with _FRAME_GEOMETRY_LOCK:
+        entry = _FRAME_GEOMETRY_CACHE.get(key)
+        if entry is not None and entry[0] is frame:
+            _FRAME_GEOMETRY_CACHE.move_to_end(key)
+            return entry[1]
+    result = builder()
+    with _FRAME_GEOMETRY_LOCK:
+        _FRAME_GEOMETRY_CACHE[key] = (frame, result)
+        _FRAME_GEOMETRY_CACHE.move_to_end(key)
+        while len(_FRAME_GEOMETRY_CACHE) > 64:
+            _FRAME_GEOMETRY_CACHE.popitem(last=False)
+    return result
+
+
+def _normalized_frame(frame: Image.Image, canvas_size: tuple[int, int]):
     scale = canvas_size[1] / frame.height
-    if frame.width * scale > canvas_size[0]:  # 宽溢出兜底：按宽适配（正常框不会触发）
+    if frame.width * scale > canvas_size[0]:
         scale = canvas_size[0] / frame.width
     nw = max(1, round(frame.width * scale))
     nh = max(1, round(frame.height * scale))
-    frame = frame.resize((nw, nh), Image.LANCZOS)
+    if (nw, nh) == canvas_size:
+        return frame, (0, 0)
+    resized = frame.resize((nw, nh), Image.LANCZOS)
     canvas = Image.new("RGBA", canvas_size, (0, 0, 0, 0))
     pos = ((canvas_size[0] - nw) // 2, (canvas_size[1] - nh) // 2)
+    canvas.paste(resized, pos, resized)
+    return canvas, pos
+
+
+def _normalize_frame(frame: Image.Image, info: dict | None = None,
+                     canvas_size: tuple[int, int] = CARD_SIZE) -> Image.Image:
+    """牌框等比缩放到目标画布高并水平居中；默认 512×512。"""
+    frame, pos = _frame_geometry(
+        ("normalize", canvas_size), frame, lambda: _normalized_frame(frame, canvas_size),
+        cache=canvas_size == CARD_SIZE)
     if info is not None:
         info["anchor"] = pos
-    canvas.paste(frame, pos, frame)
-    return canvas
+    return frame
 
 
 def _to_canvas_coords(type_layout: dict, anchor_x: int, anchor_y: int = 0) -> dict:
@@ -116,6 +143,12 @@ def _status_work_padding(card: dict, elements: dict, frame_anchor: tuple[int, in
 
 
 def _art_clip_contour(frame: Image.Image, erode: int = FRAME_CONTOUR_ERODE) -> Image.Image:
+    return _frame_geometry(
+        ("contour", erode), frame, lambda: _build_art_clip_contour(frame, erode),
+        cache=frame.size == CARD_SIZE)
+
+
+def _build_art_clip_contour(frame: Image.Image, erode: int) -> Image.Image:
     """L 掩膜（255=卡图可绘制区）：牌框外轮廓向内腐蚀 erode px。
 
     外轮廓 = 框 alpha≥FRAME_CONTOUR_ALPHA 实心区 + 被框缘完整包围的卡图窗
@@ -298,6 +331,20 @@ def _get_static_layers(assets_dir: Path, type_layout: dict, card: dict,
     return layers
 
 
+def _fill_footer(card: dict) -> None:
+    if card.get("footer"):
+        return
+    card_type = card["type"]
+    if card_type == "协战":
+        s1, s2 = card.get("shikigami1"), card.get("shikigami2")
+        card["footer"] = f"{s1}×{s2}-协战" if s1 and s2 else "协战"
+        return
+    shikigami = card.get("shikigami") or (card["name"] if card_type == "式神" else None)
+    card["footer"] = f"{shikigami}-{card_type}" if shikigami else card_type
+    if card.get("special_type"):
+        card["footer"] += f"/{card['special_type']}"
+
+
 def render_card(card: dict, assets_dir: Path, layout: dict | None = None,
                 crop: bool = True, info: dict | None = None,
                 width: int | None = None, height: int | None = None,
@@ -351,15 +398,7 @@ def render_card(card: dict, assets_dir: Path, layout: dict | None = None,
     card = copy.deepcopy(card) if factor != 1 else dict(card)
     if factor != 1 and "text_font_size" in card:
         card["text_font_size"] = max(1, round(card["text_font_size"] * factor))
-    if not card.get("footer"):
-        if card_type == "协战":
-            s1, s2 = card.get("shikigami1"), card.get("shikigami2")
-            card["footer"] = f"{s1}×{s2}-协战" if s1 and s2 else "协战"
-        else:
-            shikigami = card.get("shikigami") or (card["name"] if card_type == "式神" else None)
-            card["footer"] = f"{shikigami}-{card_type}" if shikigami else card_type
-            if card.get("special_type"):
-                card["footer"] += f"/{card['special_type']}"
+    _fill_footer(card)
     if factor != 1:
         for slot in card.get("_duo") or []:
             art_ref = slot.get("art") if isinstance(slot, dict) else None
@@ -368,7 +407,7 @@ def render_card(card: dict, assets_dir: Path, layout: dict | None = None,
                 art_ref["offset_y"] = art_ref.get("offset_y", 0) * factor
 
     if _measure_only:
-        canvas = frame
+        canvas = frame.copy()
     else:
         ref = artwork_ref(card)
         orig_size, art = load_card_artwork(card, lib)

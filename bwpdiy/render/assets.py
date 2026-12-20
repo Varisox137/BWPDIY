@@ -1,5 +1,6 @@
 """美术资源加载与缓存。"""
 
+from functools import lru_cache
 from pathlib import Path
 
 from PIL import Image, ImageFont
@@ -10,12 +11,17 @@ FONT_FILES = {
 }
 
 
+@lru_cache(maxsize=64)
+def _load_font(path: str, size: int) -> ImageFont.FreeTypeFont:
+    return ImageFont.truetype(path, size)
+
+
 class AssetLibrary:
     """按命名约定加载 assets/ 资源，带内存缓存。
 
     图片以 RGBA 返回；调用方只读使用（paste/resize 不修改原图）。
     卡图缓存（artwork）设条目上限（LRU 近似，按插入序淘汰）：滚轮旋转每档
-    一个角度键，不设上限会把大幅旋转图堆满内存；帧/字体等静态资源不限。
+    一个角度键，不设上限会把大幅旋转图堆满内存；静态图片不限，字体另按路径和字号全局 LRU 64。
     """
 
     ARTWORK_CACHE_CAP = 6
@@ -114,7 +120,7 @@ class AssetLibrary:
             path = self.root / "fonts" / FONT_FILES[kind]
             if not path.is_file():
                 raise FileNotFoundError(f"字体缺失: {path}")
-            self._cache[key] = ImageFont.truetype(str(path), size)
+            self._cache[key] = _load_font(str(path), size)
         return self._cache[key]
 
 

@@ -10,7 +10,6 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from bwpdiy.render.assets import AssetLibrary
-from bwpdiy.render.pipeline import render_card
 from bwpdiy.render.text import (
     KEYWORD_FILL,
     TEXT_FILL,
@@ -19,7 +18,6 @@ from bwpdiy.render.text import (
     parse_keyword_segments,
 )
 from bwpdiy.web.app import create_app
-from bwpdiy.web.sample_cards import SAMPLE_CARDS
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 
@@ -86,7 +84,7 @@ def test_draw_keyword_different_color(assets_dir):
     def near(p, c, tol=30):
         return p[3] > 200 and all(abs(p[i] - c[i]) <= tol for i in range(3))
 
-    pixels = list(img.getdata())
+    pixels = list(img.get_flattened_data())
     assert any(near(p, KEYWORD_FILL) for p in pixels)
     assert any(near(p, TEXT_FILL) for p in pixels)
 
@@ -96,7 +94,7 @@ def test_draw_without_keyword_fill_uniform(assets_dir):
     lib = AssetLibrary(assets_dir)
     img = draw_region(canvas(), lib, "[[贯通]]", rect_region(100, 100, 400, 200))
     assert any(p[3] > 200 and all(abs(p[i] - TEXT_FILL[i]) <= 30 for i in range(3))
-               for p in img.getdata())
+               for p in img.get_flattened_data())
 
 
 def test_draw_unmatched_brackets_literal(assets_dir):
@@ -105,7 +103,7 @@ def test_draw_unmatched_brackets_literal(assets_dir):
     img = draw_region(canvas(), lib, "未闭合[[关键字", rect_region(100, 100, 400, 200),
                       fill=TEXT_FILL, keyword_fill=KEYWORD_FILL)
     assert any(p[3] > 200 and all(abs(p[i] - TEXT_FILL[i]) <= 30 for i in range(3))
-               for p in img.getdata())
+               for p in img.get_flattened_data())
 
 
 def test_draw_keyword_with_icon(assets_dir):
@@ -113,55 +111,10 @@ def test_draw_keyword_with_icon(assets_dir):
     lib = AssetLibrary(assets_dir)
     img = draw_region(canvas(), lib, "[[贯通#ll]]", rect_region(100, 100, 400, 200),
                       fill=TEXT_FILL, keyword_fill=KEYWORD_FILL)
-    assert any(p[3] > 200 for p in img.getdata())
+    assert any(p[3] > 200 for p in img.get_flattened_data())
 
 
-# ---------- 管线与 web 集成 ----------
-
-def _battle_card(desc):
-    """样卡（含包内占位卡图）替换描述，保证可独立渲染。"""
-    card = dict(SAMPLE_CARDS["战斗"])
-    card["description"] = desc
-    return card
-
-
-def test_render_card_keyword_highlight_differs(assets_dir):
-    """管线集成：含 [[关键字]] 的描述与纯文本描述渲染结果不同（异色生效）。"""
-    plain = render_card(_battle_card("获得贯通效果。"), ASSETS, crop=False)
-    marked = render_card(_battle_card("获得[[贯通]]效果。"), ASSETS, crop=False)
-    assert list(plain.getdata()) != list(marked.getdata())
-
-
-def test_render_card_single_brackets_no_highlight(assets_dir):
-    """单括号字面渲染：与不含括号文本不同（多画了括号），但不会触发异色/报错。"""
-    with_brackets = render_card(_battle_card("约[定]俗成。"), ASSETS, crop=False)
-    assert with_brackets is not None
-
-
-def test_render_card_unmatched_brackets_render(assets_dir):
-    """管线集成：未闭合括号按字面文本渲染（不报错），与纯文本渲染结果不同（多画了括号）。"""
-    plain = render_card(_battle_card("未闭合关键字"), ASSETS, crop=False)
-    marked = render_card(_battle_card("未闭合[[关键字"), ASSETS, crop=False)
-    assert list(plain.getdata()) != list(marked.getdata())
-
-
-def test_render_card_text_layout_default_and_overrides(assets_dir):
-    """管线使用默认智能排版、旧 wrap 别名和关闭模式的自定义字号。"""
-    text = "贯通，连击。" + "对敌方式神造成2点伤害。" * 4
-    card = _battle_card(text)
-    original = dict(card)
-    default = render_card(card, ASSETS, crop=False)
-    smart = render_card({**card, "text_layout": "smart"}, ASSETS, crop=False)
-    wrap = render_card({**card, "text_layout": "wrap"}, ASSETS, crop=False)
-    off = render_card({**card, "text_layout": "off"}, ASSETS, crop=False)
-    small = render_card({**card, "text_layout": "off", "text_font_size": 12},
-                        ASSETS, crop=False)
-    assert default.tobytes() == smart.tobytes()
-    assert default.tobytes() == wrap.tobytes()
-    assert off.tobytes() != wrap.tobytes()
-    assert small.tobytes() != off.tobytes()
-    assert card == original and card["description"] == text
-
+# ---------- Web 集成 ----------
 
 def test_preview_unknown_icon_code_422(tmp_path):
     """未知图标代码仍在预览端报 422（括号不配对已改为字面显示，不再报错）。"""

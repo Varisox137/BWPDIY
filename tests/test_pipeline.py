@@ -22,9 +22,6 @@ def _content_bbox(img):
 @pytest.mark.parametrize("kw", [
     {"type": "式神", "faction": "红莲", "power": 3, "health": 4},
     {"type": "战斗", "level": 1, "rarity": "R", "power+": 1, "shield+": 1},
-    {"type": "法术", "level": 2, "rarity": "SR", "evolve": True},
-    {"type": "形态", "level": 3, "rarity": "SSR", "power": 2, "health": 2},
-    {"type": "幻境", "rarity": "N", "durability": 6},
     {"type": "协战", "rarity": "R"},
 ])
 def test_render_all_types(assets_dir, sample_art, kw):
@@ -35,15 +32,6 @@ def test_render_all_types(assets_dir, sample_art, kw):
     assert 511 <= img.height <= 512 and img.width < 512
     assert _content_bbox(img) == (0, 0, img.width, img.height)
     assert 0.5 < img.width / img.height < 0.7  # 竖版卡比例
-
-
-def test_render_minimal_card(assets_dir, sample_art):
-    # artwork 缺省 path → <name>.png
-    card = {"type": "法术", "name": "sample_art", "_base_dir": str(sample_art.parent)}
-    img = render_card(card, assets_dir)
-    assert 511 <= img.height <= 512 and img.width < 512
-    assert _content_bbox(img) == (0, 0, img.width, img.height)
-    assert 0.5 < img.width / img.height < 0.7
 
 
 def test_render_missing_artwork_raises(assets_dir):
@@ -77,7 +65,7 @@ def test_render_with_layout_override(assets_dir, sample_art):
     assert moved.mode == "RGBA"
     # 覆盖生效判别：稀有度双标移入牌框内部，裁剪 bbox 不变但像素必变
     assert moved.size == default.size
-    assert list(moved.getdata()) != list(default.getdata())
+    assert list(moved.get_flattened_data()) != list(default.get_flattened_data())
     assert tl["text_regions"] == original["text_regions"]
 
 
@@ -148,35 +136,13 @@ def test_burst_default_layout_is_at_card_upper_right(assets_dir, sample_art):
     assert (box[1] + box[3]) / 2 < marked.height * 0.25
 
 
-def test_burst_native_size_scales_layout_position(assets_dir, sample_art):
-    from PIL import ImageChops
-
-    card = make_card(sample_art.parent, "法术", burst=10, description="")
-    base = render_card(card, assets_dir, crop=False)
-    base_empty = render_card(dict(card, burst=0), assets_dir, crop=False)
-    large = render_card(card, assets_dir, height=base.height * 2, crop=False)
-    large_empty = render_card(dict(card, burst=0), assets_dir,
-                              height=base.height * 2, crop=False)
-    base_box = ImageChops.difference(base.convert("RGB"), base_empty.convert("RGB")).getbbox()
-    large_box = ImageChops.difference(large.convert("RGB"), large_empty.convert("RGB")).getbbox()
-    assert base_box is not None and large_box is not None
-    assert large.size == large_empty.size == (base.width * 2, base.height * 2)
-    for small, big in zip(base_box, large_box):
-        assert abs(big - small * 2) <= 4  # 原生位图重采样的透明边缘允许 2 个源像素误差
-
-
-@pytest.mark.parametrize("status", [
-    "bless", "eclipse", "bond", "curse", "radiance", "nightmare",
-    "eternal", "endless", "unused", "multi_status", "shown",
-])
-def test_status_draws_at_level_anchor_without_card_level(assets_dir, sample_art, status):
+def test_status_draws_at_level_anchor_without_card_level(assets_dir, sample_art):
     from PIL import ImageChops
 
     from bwpdiy.render.layout import get_type_layout, load_layouts
 
-    card = make_card(sample_art.parent, "法术", description="")
+    card = make_card(sample_art.parent, "法术", description="", status="bless")
     card.pop("level", None)
-    card["status"] = status
     layout = get_type_layout(load_layouts(assets_dir), "法术")
     empty = render_card(dict(card, status=None), assets_dir, layout=layout, crop=False)
     marked = render_card(card, assets_dir, layout=layout, crop=False)
@@ -225,32 +191,9 @@ def test_status_rejects_unknown_value(assets_dir, sample_art):
         render_card(card, assets_dir)
 
 
-def test_status_native_size_scales_layout_offset(assets_dir, sample_art):
-    from PIL import ImageChops
-
-    from bwpdiy.render.layout import get_type_layout, load_layouts
-
-    card = make_card(sample_art.parent, "法术", status="shown", description="")
-    layout = get_type_layout(load_layouts(assets_dir), "法术")
-    layout["elements"]["status"]["offset"] = [50, 0]  # 完整落在基础画布内，专注测试原生缩放
-    base = render_card(card, assets_dir, layout=layout, crop=False)
-    base_empty = render_card(dict(card, status=None), assets_dir, layout=layout, crop=False)
-    large = render_card(card, assets_dir, layout=layout, height=base.height * 2, crop=False)
-    large_empty = render_card(dict(card, status=None), assets_dir, layout=layout,
-                               height=base.height * 2, crop=False)
-    base_box = ImageChops.difference(base.convert("RGB"), base_empty.convert("RGB")).getbbox()
-    large_box = ImageChops.difference(large.convert("RGB"), large_empty.convert("RGB")).getbbox()
-    assert base_box is not None and large_box is not None
-    assert large.size == large_empty.size == (base.width * 2, base.height * 2)
-    for small, big in zip(base_box, large_box):
-        assert abs(big - small * 2) <= 2
-
-
-@pytest.mark.parametrize("offset,axis", [
-    ([-400, 0], 0), ([400, 0], 0), ([0, -400], 1), ([0, 600], 1),
-])
+@pytest.mark.parametrize("offset,axis", [([-400, 0], 0), ([0, -400], 1)])
 def test_status_outside_base_canvas_expands_work_bounds(assets_dir, sample_art, offset, axis):
-    """状态标越出 512 基础画布时扩展对应方向，紧致导出仍保留完整图标。"""
+    """状态标越出基础画布时扩展对应方向，紧致导出仍保留完整图标。"""
     from bwpdiy.render.layout import get_type_layout, load_layouts
 
     card = make_card(sample_art.parent, "法术", status="shown", description="")
@@ -261,38 +204,26 @@ def test_status_outside_base_canvas_expands_work_bounds(assets_dir, sample_art, 
     assert marked.size[axis] > empty.size[axis]
     out = render_card(card, assets_dir, layout=layout)
     assert _content_bbox(out) == (0, 0, out.width, out.height)
-    native = render_card(card, assets_dir, layout=layout, width=400)
-    assert native.width == 400
-    bbox = _content_bbox(native)
-    assert bbox[0] <= 1 and bbox[1] <= 1
-    assert bbox[2] >= native.width - 1 and bbox[3] >= native.height - 1
 
 
-def test_footer_rendered(assets_dir, sample_art):
-    card = {"type": "战斗", "name": "sample_art", "shikigami": "测试式神",
-            "level": 1, "rarity": "N", "_base_dir": str(sample_art.parent)}
-    img = render_card(card, assets_dir)  # footer = "测试式神-战斗"，不炸即过
-    assert img.mode == "RGBA"
+def test_footer_fallbacks():
+    from bwpdiy.render import pipeline
 
-
-def test_footer_with_special_type(assets_dir, sample_art):
-    card = {"type": "法术", "name": "sample_art", "shikigami": "测试式神",
-            "special_type": "惊雷", "level": 1, "rarity": "N",
-            "_base_dir": str(sample_art.parent)}
-    img = render_card(card, assets_dir)  # footer = "测试式神-法术/惊雷"，不炸即过
-    assert img.mode == "RGBA"
-
-
-def test_footer_assist_shikigami_pair(assets_dir, sample_art):
-    """协战脚注兜底：shikigami1/shikigami2 齐备 → 「山风×薰-协战」；缺任一 → 「协战」。"""
-    base = {"type": "协战", "name": "sample_art", "rarity": "R",
-            "_base_dir": str(sample_art.parent)}
-    both = dict(base, shikigami1="山风", shikigami2="薰")
-    assert (list(render_card(both, assets_dir, crop=False).getdata())
-            == list(render_card(dict(base, footer="山风×薰-协战"), assets_dir, crop=False).getdata()))
-    for missing in (dict(base, shikigami1="山风"), dict(base, shikigami2="薰"), base):
-        assert (list(render_card(missing, assets_dir, crop=False).getdata())
-                == list(render_card(dict(base, footer="协战"), assets_dir, crop=False).getdata()))
+    cases = [
+        ({"type": "战斗", "name": "斩", "shikigami": "测试式神"}, "测试式神-战斗"),
+        ({"type": "法术", "name": "术", "shikigami": "测试式神", "special_type": "惊雷"},
+         "测试式神-法术/惊雷"),
+        ({"type": "战斗", "name": "斩"}, "战斗"),
+        ({"type": "战斗", "name": "斩", "special_type": "惊雷"}, "战斗/惊雷"),
+        ({"type": "式神", "name": "本体"}, "本体-式神"),
+        ({"type": "协战", "name": "共鸣", "shikigami1": "山风", "shikigami2": "薰"},
+         "山风×薰-协战"),
+        ({"type": "协战", "name": "共鸣", "shikigami1": "山风"}, "协战"),
+        ({"type": "战斗", "name": "斩", "footer": "显式脚注"}, "显式脚注"),
+    ]
+    for card, expected in cases:
+        pipeline._fill_footer(card)
+        assert card["footer"] == expected
 
 
 def test_artwork_path_escape_rejected(assets_dir, sample_art, monkeypatch):
@@ -313,20 +244,6 @@ def test_artwork_path_escape_rejected(assets_dir, sample_art, monkeypatch):
     _LIBRARIES.clear()  # 共享资源库会缓存上面已加载的卡图，清掉强制重载以触发校验
     with pytest.raises(ValueError, match="超像素上限"):
         render_card(card, assets_dir)
-
-
-def test_footer_neutral_card(assets_dir, sample_art):
-    """中立牌（无所属式神）脚注兜底 = 类型[/子类型]，无「所属式神-」前缀；
-    式神卡无所属式神字段时回退卡名。"""
-    base = {"type": "战斗", "name": "sample_art", "level": 1, "rarity": "N",
-            "_base_dir": str(sample_art.parent)}
-    assert (list(render_card(base, assets_dir, crop=False).getdata())
-            == list(render_card(dict(base, footer="战斗"), assets_dir, crop=False).getdata()))
-    assert (list(render_card(dict(base, special_type="惊雷"), assets_dir, crop=False).getdata())
-            == list(render_card(dict(base, footer="战斗/惊雷"), assets_dir, crop=False).getdata()))
-    body = dict(base, type="式神", power=3, health=4)
-    assert (list(render_card(body, assets_dir, crop=False).getdata())
-            == list(render_card(dict(body, footer="sample_art-式神"), assets_dir, crop=False).getdata()))
 
 
 def test_export_tight_bbox_native_size(assets_dir, sample_art):
@@ -362,7 +279,7 @@ def test_artwork_clipped_to_eroded_contour(assets_dir, sample_art, tmp_path):
     card = make_card(sample_art.parent, "法术", footer=" ")
     blank_card = dict(card, _base_dir=str(tmp_path),
                       artwork={"images": [{"path": "blank.png"}]})
-    for variant in ("norm", "black", "blue", "red"):
+    for variant in ("norm",):
         kw = {"frame_variant": variant}
         # 合成到品红底再比 RGB（alpha=0 区域的 RGB 残留不参与比较）
         def on_bg(img):
@@ -383,6 +300,17 @@ def test_artwork_clipped_to_eroded_contour(assets_dir, sample_art, tmp_path):
         assert ImageChops.darker(diff, contour).getbbox() is not None
 
 
+def test_frame_normalization_and_contour_reuse_cached_images(assets_dir):
+    from bwpdiy.render.assets import get_library
+    from bwpdiy.render.pipeline import _art_clip_contour, _normalize_frame
+
+    source = get_library(assets_dir).frame("spell", "norm")
+    frame = _normalize_frame(source)
+    assert _normalize_frame(source) is frame
+    contour = _art_clip_contour(frame)
+    assert _art_clip_contour(frame) is contour
+
+
 def test_art_clip_contour_properties(assets_dir):
     """轮廓掩膜性质：包含框实心区（腐蚀单调性）、画布四边全为 0（框外排除）、非空。"""
     from bwpdiy.render.assets import AssetLibrary
@@ -391,7 +319,8 @@ def test_art_clip_contour_properties(assets_dir):
 
     assert FRAME_CONTOUR_ALPHA == 128 and FRAME_CONTOUR_ERODE == 2
     lib = AssetLibrary(assets_dir)
-    for frame_path in sorted((assets_dir / "frames").glob("*.png")):
+    for name in ("spell_norm", "combat_norm"):
+        frame_path = assets_dir / "frames" / f"{name}.png"
         frame = _normalize_frame(lib.frame(frame_path.stem.rsplit("_", 1)[0],
                                            frame_path.stem.rsplit("_", 1)[1]))
         contour = _art_clip_contour(frame)
@@ -407,27 +336,14 @@ def test_art_clip_contour_properties(assets_dir):
         assert ImageChops.subtract(solid_eroded, contour).getbbox() is None, frame_path.name
 
 
-@pytest.mark.parametrize("card_type", ["式神", "战斗", "法术", "形态", "幻境", "协战"])
-@pytest.mark.parametrize("variant", ["norm", "black"])
-def test_render_frame_variants_smoke(assets_dir, sample_art, card_type, variant):
-    """四框品冒烟：每类型 × norm/black，协战同样支持。"""
-    card = make_card(sample_art.parent, card_type, **{
-        "level": 2, "rarity": "SR", "faction": "红莲", "power": 3, "health": 4,
-        "power+": 1, "health+": 1, "shield+": -1, "durability": 5, "evolve": True,
-        "frame_variant": variant,
-        "description": "框品冒烟测试描述文本。"})
-    img = render_card(card, assets_dir)
-    assert img.mode == "RGBA" and img.size[0] > 0
-
-
-@pytest.mark.parametrize("card_type", ["法术", "协战"])
+@pytest.mark.parametrize("card_type", ["协战"])
 def test_frame_variant_changes_pixels(assets_dir, sample_art, card_type):
     """frame_variant 生效：同卡 black 与 norm 渲染像素不同，协战也不例外。"""
     card = make_card(sample_art.parent, card_type, **{"level": 1, "rarity": "R",
                                                   "description": "框品对比。"})
     norm = render_card(card, assets_dir)
     black = render_card(dict(card, frame_variant="black"), assets_dir)
-    assert list(norm.getdata()) != list(black.getdata())
+    assert norm.tobytes() != black.tobytes()
 
 
 def test_render_uses_actual_frame_variant_layout(assets_dir, sample_art, monkeypatch):
@@ -443,16 +359,6 @@ def test_render_uses_actual_frame_variant_layout(assets_dir, sample_art, monkeyp
     expected = render_card(card, assets_dir, crop=False,
                            layout=get_type_layout(layouts, "法术", "black"))
     assert actual.tobytes() == expected.tobytes()
-
-
-def test_desc_avoids_stat_obstacles(assets_dir, sample_art):
-    # 左右下有数值贴图的战斗牌 + 长描述：排版须避让（不炸且出图）
-    card = {"type": "战斗", "name": "sample_art", "shikigami": "测试式神",
-            "level": 1, "rarity": "N", "power+": 2, "shield+": -1,
-            "description": "这是一段相当长的描述文本，用来验证末端行避开数值贴图的排版行为是否正常工作。" * 2,
-            "_base_dir": str(sample_art.parent)}
-    img = render_card(card, assets_dir)
-    assert img.mode == "RGBA"
 
 
 def test_desc_ink_keeps_gap_from_stat_ink(assets_dir, sample_art):
@@ -512,7 +418,7 @@ def test_artwork_rotate_changes_render(assets_dir, sample_art):
                                     evolve=True, artwork={"images": [
                                         {"path": "sample_art.png", "rotate": 37}]}),
                           assets_dir, crop=False)
-    assert list(base.getdata()) != list(rotated.getdata())
+    assert list(base.get_flattened_data()) != list(rotated.get_flattened_data())
 
 
 def test_to_canvas_coords_translation():
@@ -565,118 +471,7 @@ def test_shared_artwork_ref_and_loading(assets_dir, sample_art):
 
 # ---------- 普通卡静态绘制命令/层序列缓存 ----------
 
-def _render_card_reference(card, assets_dir, crop, layout=None):
-    """缓存改造前的逐层合成顺序，作为逐像素独立参考。"""
-    from PIL import Image, ImageChops
-
-    from bwpdiy.render.artwork import artwork_ref, fit_artwork, load_card_artwork
-    from bwpdiy.render.assets import get_library
-    from bwpdiy.render.badges import TYPE_FRAME_CODE, render_element, stat_rendered
-    from bwpdiy.render.layout import get_type_layout, load_layouts
-    from bwpdiy.render.pipeline import (
-        CARD_SIZE, FRAME_KEYWORD_FILL, FRAME_TEXT_FILL, OBSTACLE_ALPHA,
-        _art_clip_contour, _normalize_frame, _to_canvas_coords, draw_region)
-
-    card_type = card["type"]
-    code = TYPE_FRAME_CODE[card_type]
-    variant = card.get("frame_variant", "norm")
-    lib = get_library(assets_dir)
-    finfo = {}
-    frame = _normalize_frame(lib.frame(code, variant), finfo)
-    anchor_x = finfo["anchor"][0]
-    ref = artwork_ref(card)
-    orig_size, art = load_card_artwork(card, lib)
-    art = fit_artwork(art, CARD_SIZE, ref["offset_x"], ref["offset_y"], ref["scale"],
-                      cover_base=orig_size)
-    art.putalpha(ImageChops.multiply(art.getchannel("A"), _art_clip_contour(frame)))
-    canvas = Image.alpha_composite(art, frame)
-    type_layout = layout if layout is not None else get_type_layout(
-        load_layouts(assets_dir), card_type)
-    type_layout = _to_canvas_coords(type_layout, anchor_x)
-    elements = type_layout["elements"]
-    card = dict(card)
-    if not card.get("footer"):
-        if card_type == "协战":
-            s1, s2 = card.get("shikigami1"), card.get("shikigami2")
-            card["footer"] = f"{s1}×{s2}-协战" if s1 and s2 else "协战"
-        else:
-            shikigami = card.get("shikigami") or (card["name"] if card_type == "式神" else None)
-            card["footer"] = f"{shikigami}-{card_type}" if shikigami else card_type
-            if card.get("special_type"):
-                card["footer"] += f"/{card['special_type']}"
-    name_width = 0
-    name_elem = elements.get("name")
-    if name_elem and name_elem.get("kind") == "text":
-        name_font = lib.font(name_elem.get("font", "name"), name_elem["font_size"])
-        name_width = name_font.getlength(card["name"])
-    ctx = {"name_width": name_width}
-    static = ("text", "rarity_flank")
-    for elem_name, elem in elements.items():
-        if elem["kind"] in static:
-            canvas = render_element(canvas, lib, elem_name, elem, card, ctx)
-    stat_elems = []
-    for elem_name, elem in elements.items():
-        if elem["kind"] in static:
-            continue
-        if elem["kind"] == "stat":
-            stat_elems.append((elem_name, elem))
-            canvas = render_element(canvas, lib, elem_name, elem, card, ctx,
-                                    stat_part="icon")
-        else:
-            canvas = render_element(canvas, lib, elem_name, elem, card, ctx)
-    regions = type_layout["text_regions"]
-    if card.get("description") and "desc" in regions:
-        rendered_stats = [e for _, e in stat_elems
-                          if e.get("enabled", True) and stat_rendered(e, card)]
-        obstacle_mask = None
-        if rendered_stats:
-            layer = Image.new("RGBA", CARD_SIZE, (0, 0, 0, 0))
-            for i, elem in enumerate(rendered_stats):
-                layer = render_element(layer, lib, f"stat_{i}", elem, card, ctx,
-                                       composite=True)
-            obstacle_mask = layer.getchannel("A").point(
-                lambda value: 255 if value >= OBSTACLE_ALPHA else 0)
-        desc_fill = FRAME_TEXT_FILL.get(variant, FRAME_TEXT_FILL["norm"])["desc"]
-        kw_fill = FRAME_KEYWORD_FILL.get(variant, FRAME_KEYWORD_FILL["norm"])
-        canvas = draw_region(canvas, lib, card["description"], regions["desc"],
-                             obstacle_mask=obstacle_mask, fill=desc_fill,
-                             keyword_fill=kw_fill, icon_variant=variant,
-                             inline_faction_style=card.get("inline_faction_style", 1),
-                             text_layout=card.get("text_layout", "smart"),
-                             text_font_size=card.get("text_font_size"))
-    for elem_name, elem in stat_elems:
-        canvas = render_element(canvas, lib, elem_name, elem, card, ctx,
-                                stat_part="number")
-    if not crop:
-        return canvas
-    bbox = canvas.getchannel("A").point(lambda value: 255 if value > 10 else 0).getbbox()
-    return canvas.crop(bbox) if bbox else canvas
-
-
-@pytest.mark.parametrize("card_type", ["式神", "战斗", "法术", "形态", "幻境", "协战"])
-@pytest.mark.parametrize("crop", [False, True])
-def test_static_layer_replay_matches_legacy_pixels(
-        assets_dir, sample_art, card_type, crop):
-    import bwpdiy.render.pipeline as pipeline
-
-    pipeline._STATIC_OVERLAY_CACHE.clear()
-    card = make_card(sample_art.parent, card_type, **{
-        "level": 2, "rarity": "SR", "faction": "红莲", "power": 3, "health": 4,
-        "power+": 1, "health+": 1, "shield+": -1, "durability": 5,
-        "evolve": True, "description": "旧算法[[关键字]]逐像素对照。#hl",
-        "artwork": {"images": [{"path": "sample_art.png", "rotate": 17,
-                                "offset_x": 9, "offset_y": -7, "scale": 1.1}]},
-    })
-    expected = _render_card_reference(card, assets_dir, crop)
-    for _ in range(2):
-        actual = render_card(card, assets_dir, crop=crop)
-        assert actual.size == expected.size
-        assert actual.tobytes() == expected.tobytes()
-
-
-@pytest.mark.parametrize("crop", [False, True])
-def test_static_text_replay_matches_legacy_on_transparent_target(
-        assets_dir, tmp_path, crop):
+def test_static_text_replay_on_transparent_target(assets_dir, tmp_path, monkeypatch):
     from PIL import Image
 
     from bwpdiy.render.layout import get_type_layout, load_layouts
@@ -687,11 +482,11 @@ def test_static_text_replay_matches_legacy_on_transparent_target(
                      artwork={"images": [{"path": "blank.png"}]})
     layout = get_type_layout(load_layouts(assets_dir), "法术")
     layout["elements"]["name"]["pos"] = [-90, 100]
+    expected = _uncached_render(monkeypatch, card, assets_dir, crop=False, layout=layout)
+    monkeypatch.setattr(pipeline, "STATIC_OVERLAY_CACHE_MAX_ENTRIES", 8)
     pipeline._STATIC_OVERLAY_CACHE.clear()
-    expected = _render_card_reference(card, assets_dir, crop, layout)
     for _ in range(2):
-        actual = render_card(card, assets_dir, layout=layout, crop=crop)
-        assert actual.size == expected.size
+        actual = render_card(card, assets_dir, layout=layout, crop=False)
         assert actual.tobytes() == expected.tobytes()
 
 

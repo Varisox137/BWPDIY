@@ -2,7 +2,7 @@
 
 卡牌可选 smart/off（旧 wrap 为 smart 兼容别名）：smart 独立开头纯关键字短句，强制分段内动态规划换行；
 全局优先最大字号，20/16/12 及以下分别要求至少 4/5/6 行；同字号先选最少行数，再比较语义断行、断行美观与实际上下留白，
-随后保持字号和行数缩窄临时文本区，最后比较行宽均衡，不修改布局；未被下角标收窄的行必须居中，收窄行允许最小平移。
+随后仅在极端短行时缩窄临时文本区，最短行/最长行的实际可见宽度比达到 0.5 即停止，不修改布局；未被下角标收窄的行必须居中，收窄行允许最小平移。
 默认竖直位置不可行时，上移可行解优先于缩宽；常规候选均不可行时才额外搜索缩宽方案。off 仅显式分行，可指定字号。
 所有公开排版入口至少保留 4px 四边内边距。
 描述行间空白随实际字号取字高的 1/3；换行与水平居中按整行文字掩膜的最紧边界测宽，
@@ -762,15 +762,26 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
         return (*fitted, best[2]) if include_shift else fitted
 
     def balanced(fitted, minimum_lines):
-        """字号不变，先接受更少行数，再比较上下留白并缩窄临时文本区。"""
+        """字号不变，仅为消除极端短行缩宽；最短行达到最长行一半即停止。"""
         def quality(candidate):
             candidate_font, candidate_lines = candidate
             return _candidate_score(
                 candidate_lines, candidate_font, region, lib, icon_variant,
                 inline_faction_style, keyword_first, 0)[1:-2]
 
+        def short_line_ratio(candidate):
+            candidate_font, candidate_lines = candidate
+            scored = (candidate_lines[1:]
+                      if keyword_first and len(candidate_lines) > 1 else candidate_lines)
+            all_items = [item for line, _, _ in scored for item in line]
+            icon_w = _icon_widths(all_items, candidate_font, lib, icon_variant,
+                                  region.get("icon_scale", 1.0), inline_faction_style)
+            widths = [width for line, _, _ in scored
+                      if (width := _line_width(line, candidate_font, icon_w)) > 0]
+            return min(widths) / max(widths) if widths else 1.0
+
         font, lines = fitted
-        if text_layout != "smart" or len(lines) < 2:
+        if text_layout != "smart" or len(lines) < 2 or short_line_ratio(fitted) >= 0.5:
             return fitted
         while True:
             low, high = 1, int(region["width"])
@@ -781,10 +792,14 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
                 width = (low + high) // 2
                 trial = best_at_size(font.size, dict(region, width=width))
                 if trial is not None and minimum_lines <= len(trial[1]) < len(lines):
+                    if short_line_ratio(trial) >= 0.5:
+                        return trial
                     fewer = trial
                     break
                 if (trial is not None and len(trial[1]) == len(lines)
                         and quality(trial) <= base_quality):
+                    if short_line_ratio(trial) >= 0.5:
+                        return trial
                     best = trial
                     base_quality = quality(best)
                     high = width
@@ -793,9 +808,13 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
             if fewer is None:
                 final = best_at_size(font.size, dict(region, width=low))
                 if final is not None and minimum_lines <= len(final[1]) < len(lines):
+                    if short_line_ratio(final) >= 0.5:
+                        return final
                     fewer = final
                 elif (final is not None and len(final[1]) == len(lines)
                         and quality(final) <= base_quality):
+                    if short_line_ratio(final) >= 0.5:
+                        return final
                     best = final
             if fewer is None:
                 return best

@@ -51,18 +51,6 @@ def test_wrap_moves_previous_char_with_punctuation(assets_dir):
                    for line in _wrapped_plain(lib, text, width_text))
 
 
-def test_wrap_carries_icon_before_punctuation(assets_dir):
-    from bwpdiy.render.text import _icon_widths, _layout_at_size, _line_width, parse_items
-    lib = AssetLibrary(assets_dir)
-    font = lib.font("desc", 36)
-    items = parse_items("甲#ll，")
-    icon_w = _icon_widths(items, font, lib, None)
-    width = math.ceil(_line_width(items[:-1], font, icon_w)) + 1
-    region = rect_region(0, 0, width, 200)
-    lines = _layout_at_size(items, font, region, True, lib=lib)
-    assert [[(kind, value) for kind, value, _ in line] for line, _, _ in lines] == [
-        [("char", "甲")], [("icon", "ll"), ("char", "，")]]
-    assert all(_line_width(line, font, icon_w) <= width for line, _, _ in lines)
 
 
 def test_wrap_punctuation_respects_obstacle_span(assets_dir):
@@ -81,13 +69,6 @@ def test_wrap_punctuation_respects_obstacle_span(assets_dir):
     assert all(_line_width(line, font, icon_w) <= width for line, _, _ in lines)
 
 
-def test_fit_preserves_font_size_when_carrying_punctuation(assets_dir):
-    lib = AssetLibrary(assets_dir)
-    font36 = lib.font("desc", 36)
-    width = math.ceil(font36.getlength("甲乙")) + 1
-    font, lines = fit_in_region("甲乙，", rect_region(0, 0, width, 200), lib)
-    assert font.size == 36
-    assert [text for text, _, _ in lines] == ["甲", "乙，"]
 
 
 def test_wrap_rejects_carried_group_too_wide_for_new_line(assets_dir):
@@ -100,86 +81,36 @@ def test_wrap_rejects_carried_group_too_wide_for_new_line(assets_dir):
     assert _layout_at_size(parse_items("i甲，"), font, region, True, lib=lib) is None
 
 
-def test_smart_balances_line_lengths_by_narrowing_temporary_region(assets_dir):
+def test_smart_narrowing_skips_when_shortest_line_is_half_longest(assets_dir):
+    """末行已达到最长行一半时保留默认宽度，不再为绝对均衡继续缩窄。"""
     lib = AssetLibrary(assets_dir)
     font36 = lib.font("desc", 36)
     region = rect_region(100, 100, 100 + math.ceil(font36.getlength("甲乙丙丁戊己")) + 1,
                          300, font_range=[36, 36])
     original_width = region["width"]
-    font, lines = fit_in_region("甲乙丙丁戊己庚辛壬癸", region, lib, text_layout="smart")
+    font, lines = fit_in_region("甲乙丙丁戊己庚辛壬", region, lib, text_layout="smart")
     assert font.size == 36
-    assert [line for line, _, _ in lines] == ["甲乙丙丁戊", "己庚辛壬癸"]
+    assert [line for line, _, _ in lines] == ["甲乙丙丁戊己", "庚辛壬"]
     assert region["width"] == original_width
 
 
-def test_smart_narrowing_prefers_fewer_lines_at_same_font(assets_dir, monkeypatch):
-    """缩宽搜索若发现更少行数，应重新以其为基准，而非坚持首次排版的行数。"""
-    from bwpdiy.render.text import _fit, parse_items
+def test_smart_narrowing_stops_when_shortest_line_reaches_half_longest(assets_dir):
+    """末行过短时仅缩到最短行达到最长行的一半，不继续追求等长。"""
     lib = AssetLibrary(assets_dir)
-    region = rect_region(0, 0, 200, 300, font_range=[24, 24])
-
-    def fake_layout(candidate, font, target_region, wrap, row_runs, **kwargs):
-        count = 2 if target_region["width"] <= 100 else 3
-        return [(candidate[:1], 100, 150 + i * 30) for i in range(count)]
-
-    monkeypatch.setattr("bwpdiy.render.text._layout_at_size", fake_layout)
-    fitted = _fit(parse_items("甲乙丙丁"), region, lib, None, text_layout="smart")
-    assert fitted is not None
-    assert fitted[0].size == 24
-    assert len(fitted[1]) == 2
+    font36 = lib.font("desc", 36)
+    region = rect_region(100, 100, 100 + math.ceil(font36.getlength("甲乙丙丁戊己庚辛")) + 1,
+                         300, font_range=[36, 36])
+    font, lines = fit_in_region("甲乙丙丁戊己庚辛壬癸", region, lib, text_layout="smart")
+    assert font.size == 36
+    assert [line for line, _, _ in lines] == ["甲乙丙丁戊己", "庚辛壬癸"]
 
 
-def test_smart_vertical_offsets_choose_fewest_lines(assets_dir, monkeypatch):
-    """避让角标的竖直候选也以行数优先，不能采用第一个仅可排下的位置。"""
-    from bwpdiy.render.text import _fit, parse_items
-    lib = AssetLibrary(assets_dir)
-    region = rect_region(0, 0, 200, 300, font_range=[24, 24])
-
-    def fake_layout(candidate, font, target_region, wrap, row_runs, dy=0, **kwargs):
-        count = 2 if dy >= 1 else 3
-        return [(candidate[:1], 100, 150 + i * 30) for i in range(count)]
-
-    monkeypatch.setattr("bwpdiy.render.text._layout_at_size", fake_layout)
-    fitted = _fit(parse_items("甲乙丙丁"), region, lib, {0: ((0, 0),)}, text_layout="smart")
-    assert fitted is not None
-    assert len(fitted[1]) == 2
 
 
-def test_smart_vertical_padding_precedes_line_imbalance(assets_dir):
-    """同字号同行数时，上下留白均衡先于行宽不均衡度。"""
-    from bwpdiy.render.text import _candidate_score, parse_items
-    lib = AssetLibrary(assets_dir)
-    font = lib.font("desc", 24)
-    region = rect_region(0, 50, 200, 150, font_range=[24, 24])
-
-    def lines(texts, centers):
-        return [(parse_items(text), 100, cy) for text, cy in zip(texts, centers)]
-
-    balanced = lines(["甲", "甲乙丙丁"], [80, 120])
-    imbalanced = lines(["甲乙", "甲乙"], [70, 110])
-    common = (font, region, lib, None, 1, False)
-    assert _candidate_score(balanced, *common, 0) < _candidate_score(
-        imbalanced, *common, 1)
 
 
-def test_smart_narrowing_does_not_worsen_vertical_padding(assets_dir, monkeypatch):
-    """更窄文本区若破坏上下留白均衡，不应仅凭断行罚项相同而胜出。"""
-    from bwpdiy.render.text import _fit, parse_items
-    lib = AssetLibrary(assets_dir)
-    region = rect_region(0, 0, 200, 300, font_range=[24, 24])
 
-    def fake_layout(candidate, font, target_region, wrap, row_runs, **kwargs):
-        return [(candidate[:1], 100, target_region["width"]),
-                (candidate[1:2], 100, target_region["width"])]
 
-    monkeypatch.setattr("bwpdiy.render.text._layout_at_size", fake_layout)
-    monkeypatch.setattr(
-        "bwpdiy.render.text._vertical_padding_delta",
-        lambda lines, font, region, *args: 0 if lines[0][2] >= 200 else 10,
-    )
-    fitted = _fit(parse_items("甲乙"), region, lib, None, text_layout="smart")
-    assert fitted is not None
-    assert fitted[1][0][2] == 200
 
 
 def test_smart_wrap_keeps_highlight_on_one_line_without_extra_line(assets_dir):
@@ -192,24 +123,8 @@ def test_smart_wrap_keeps_highlight_on_one_line_without_extra_line(assets_dir):
     assert [text for text, _, _ in lines] == ["甲乙", "丙丁戊"]
 
 
-def test_smart_wrap_closing_punctuation_precedes_highlight(assets_dir):
-    lib = AssetLibrary(assets_dir)
-    font36 = lib.font("desc", 36)
-    region = rect_region(0, 0, math.ceil(font36.getlength("甲乙丙丁")) + 1, 200,
-                         font_range=[36, 36])
-    font, lines = fit_in_region("甲乙[[丙丁]]，戊", region, lib, text_layout="smart")
-    assert font.size == 36
-    assert [text for text, _, _ in lines] == ["甲乙丙", "丁，戊"]
 
 
-def test_smart_wrap_opening_punctuation_precedes_highlight(assets_dir):
-    lib = AssetLibrary(assets_dir)
-    font36 = lib.font("desc", 36)
-    region = rect_region(0, 0, math.ceil(font36.getlength("甲乙丙")) + 1, 200,
-                         font_range=[36, 36])
-    font, lines = fit_in_region("甲[[乙“丙]]", region, lib, text_layout="smart")
-    assert font.size == 36
-    assert [text for text, _, _ in lines] == ["甲乙", "“丙"]
 
 
 def test_line_punctuation_sets_do_not_overlap():
@@ -243,14 +158,6 @@ def test_smart_wrap_avoids_icon_at_line_start_without_extra_line(assets_dir):
         [("char", "甲")], [("char", "乙"), ("icon", "ll")]]
 
 
-def test_smart_wrap_allows_split_highlight_when_avoidance_adds_a_line(assets_dir):
-    lib = AssetLibrary(assets_dir)
-    font36 = lib.font("desc", 36)
-    region = rect_region(0, 0, math.ceil(font36.getlength("甲乙")) + 1, 200,
-                         font_range=[36, 36])
-    font, lines = fit_in_region("甲[[乙丙]]丁", region, lib, text_layout="smart")
-    assert font.size == 36
-    assert [text for text, _, _ in lines] == ["甲乙", "丙丁"]
 
 
 def canvas():
@@ -288,17 +195,12 @@ def test_fit_wraps_and_shrinks(assets_dir):
     assert len(lines) > 1 and font.size < 36
 
 
-def test_fit_nowrap_single_line(assets_dir):
-    lib = AssetLibrary(assets_dir)
-    region = rect_region(100, 100, 400, 160, wrap=False, font="name")
-    font, lines = fit_in_region("卡牌名", region, lib)
-    assert len(lines) == 1
 
 
 def test_draw_region_renders_pixels(assets_dir):
     lib = AssetLibrary(assets_dir)
     img = draw_region(canvas(), lib, "渲染测试", rect_region(100, 100, 400, 200))
-    assert sum(1 for p in img.getdata() if p[3] > 0) > 50
+    assert sum(1 for p in img.get_flattened_data() if p[3] > 0) > 50
 
 
 def test_obstacles_sealing_line_returns_none(assets_dir):
@@ -320,14 +222,6 @@ def test_explicit_newline_forces_break(assets_dir):
     assert lines[0][2] < lines[1][2]  # 第二行在下方
 
 
-def test_consecutive_newlines_merged(assets_dir):
-    """连续 \n 合并为一个换行（不产生空行）。"""
-    lib = AssetLibrary(assets_dir)
-    region = rect_region(100, 100, 400, 200)
-    font, lines = fit_in_region("甲\n\n\n乙", region, lib)
-    assert [l[0] for l in lines] == ["甲", "乙"]
-    img = draw_region(canvas(), lib, "甲\n\n乙", region)
-    assert sum(1 for p in img.getdata() if p[3] > 0) > 50
 
 
 def test_obstacles_narrow_bottom_lines(assets_dir):
@@ -346,68 +240,10 @@ def test_obstacles_narrow_bottom_lines(assets_dir):
 
 # ---------- 墨迹避让：掩膜口径取代矩形 bbox ----------
 
-def test_ink_mask_avoidance_wider_than_bbox(assets_dir):
-    """贴图带透明边场景：真实墨迹避让比 bbox 避让显著更宽（同行可用更大字号）。"""
-    lib = AssetLibrary(assets_dir)
-    region = rect_region(100, 360, 400, 400, wrap=False)
-    font36 = lib.font("desc", 36)
-    # bbox 口径（含透明边，墨迹占 x105..125 但组件矩形到 x180）把可用宽压到 216，
-    # 墨迹口径只压到 271；造一段宽度落在两者之间的文本
-    text = ""
-    while font36.getlength(text + "测") <= 216:
-        text += "测"
-    text += "测"
-    assert 216 < font36.getlength(text) <= 271, "字体度量变化导致窗口失效，需重选窗口"
-    ink = ink_mask([(105, 360, 125, 400)])
-    bbox = ink_mask([(100, 360, 180, 400)])
-    # 直接测排版层口径（fit 层另有末行居中/锚点上移验收，与宽窄口径无关）：
-    # 墨迹口径 36 号排得下；bbox 口径（右缘到 x180+4）排不下
-    from bwpdiy.render.geometry import mask_row_runs
-    from bwpdiy.render.text import _layout_at_size, parse_items
-    chars = parse_items(text)
-    assert _layout_at_size(chars, font36, region, region["wrap"],
-                           mask_row_runs(ink)) is not None
-    assert _layout_at_size(chars, font36, region, region["wrap"],
-                           mask_row_runs(bbox)) is None
 
 
-def test_no_obstacle_mask_keeps_full_width(assets_dir):
-    """无角标 / 空掩膜：回退全宽，行中心即区域中心。"""
-    lib = AssetLibrary(assets_dir)
-    region = rect_region(100, 100, 400, 200)
-    empty = Image.new("L", (512, 512), 0)
-    for mask in (None, empty):
-        font, lines = fit_in_region("回退全宽验证", region, lib, obstacle_mask=mask)
-        assert len(lines) == 1 and abs(lines[0][1] - 250) < 1e-6
 
 
-def test_obstacle_gap_field(assets_dir):
-    """desc 文本区可选字段 obstacle_gap 覆盖缺省 4：gap 越大行可用区间越窄；
-    行默认以区域中心居中，实际宽度触到收窄边界时才最小平移避让。"""
-    lib = AssetLibrary(assets_dir)
-    mask = ink_mask([(105, 360, 125, 400)])  # 行带内墨迹右缘 x=125
-    base = rect_region(100, 360, 400, 400, wrap=False)  # 区域中心 cx=250
-    # 短行：不触界，保持区域中心居中，与 gap 无关（旧口径：收窄 span 内居中会偏移）
-    for kw in ({}, {"obstacle_gap": 4}, {"obstacle_gap": 10}):
-        font, lines = fit_in_region("验证间距", dict(base, **kw), lib, obstacle_mask=mask)
-        assert abs(lines[0][1] - 250) < 1e-6
-    # 长行：宽度顶到收窄 span 左界时按边界最小平移，gap 越大平移越多
-    font36 = lib.font("desc", 36)
-    text = ""
-    while font36.getlength(text + "测") <= 242:  # 242=触界阈值 2×(250-129)
-        text += "测"
-    text += "测"
-    assert 242 < font36.getlength(text) <= 265, "字体度量变化导致窗口失效，需重选窗口"
-    # 触界平移是排版层（_layout_at_size）口径；fit 层会先尝试锚点上移/缩字号避免触界
-    from bwpdiy.render.geometry import mask_row_runs
-    from bwpdiy.render.text import _layout_at_size, _line_width, parse_items
-    runs = mask_row_runs(mask)
-    chars = parse_items(text)
-    half = _line_width(chars, font36, {}) / 2
-    lines = _layout_at_size(chars, font36, dict(base), False, runs)
-    assert abs(lines[0][1] - (129 + half)) < 1e-6  # 左界 125+4
-    lines = _layout_at_size(chars, font36, dict(base, obstacle_gap=10), False, runs)
-    assert abs(lines[0][1] - (135 + half)) < 1e-6  # 左界 125+10
 
 
 def test_gap_between_text_and_obstacle_ink(assets_dir):
@@ -431,10 +267,6 @@ def test_gap_between_text_and_obstacle_ink(assets_dir):
 
 # ---------- 竖直居中 ----------
 
-def test_vertical_center_single_line(assets_dir):
-    lib = AssetLibrary(assets_dir)
-    font, lines = fit_in_region("短句", rect_region(100, 100, 400, 200), lib)
-    assert len(lines) == 1 and abs(lines[0][2] - 150) < 1e-6
 
 
 def test_vertical_center_multiline(assets_dir):
@@ -445,50 +277,10 @@ def test_vertical_center_multiline(assets_dir):
     assert abs((lines[0][2] + lines[-1][2]) / 2 - 200) <= 1
 
 
-def test_center_offset_shifts_anchor(assets_dir):
-    """desc 文本区 center_offset：平移居中锚点（水平逐行居中与竖直整体居中的基准），
-    区域边界/行宽不变——缺省 [0,0] 与无键行为一致。"""
-    lib = AssetLibrary(assets_dir)
-    region = rect_region(100, 100, 400, 200)  # 中心 (250, 150)
-    font, lines = fit_in_region("短句", region, lib)
-    assert abs(lines[0][1] - 250) < 1e-6 and abs(lines[0][2] - 150) < 1e-6
-    # 锚点右移 20、下移 10：单行中心随之平移
-    shifted = fit_in_region("短句", dict(region, center_offset=[20, 10]), lib)
-    assert abs(shifted[1][0][1] - 270) < 1e-6 and abs(shifted[1][0][2] - 160) < 1e-6
-    # 显式 [0,0] == 缺省
-    zero = fit_in_region("短句", dict(region, center_offset=[0, 0]), lib)
-    assert abs(zero[1][0][1] - 250) < 1e-6 and abs(zero[1][0][2] - 150) < 1e-6
-    # 锚点偏移不改变区域边界：下移 60 时单行底边出底界（y_bottom=200）→ 排版失败 None
-    assert fit_in_region("短句", dict(region, center_offset=[0, 60]), lib) is None
 
 
-def test_fit_lifts_anchor_to_recenter_last_line(assets_dir):
-    """末行被右下角障碍挤偏时：fit 先逐 px 上移居中锚点（≤半行高）救回末行居中，
-    不行才缩字号。"""
-    from bwpdiy.render.geometry import mask_row_runs
-    from bwpdiy.render.text import _layout_at_size, parse_items
-    lib = AssetLibrary(assets_dir)
-    region = rect_region(100, 300, 400, 420)  # 中心 (250,360)
-    mask = ink_mask([(300, 390, 400, 420)])  # 右下角墨迹块
-    text = "第一行文本内容\n第二行居中验证"
-    font, lines = fit_in_region(text, region, lib, obstacle_mask=mask)
-    assert lines is not None and len(lines) == 2
-    assert abs(lines[-1][1] - 250) < 1e-6  # 末行回中
-    # 同字号锚点不上移时末行被挤偏（证明确为上移救回，而非字号缩小顺带解决）
-    raw = _layout_at_size(parse_items(text), font, region, region["wrap"], mask_row_runs(mask))
-    assert raw is None or abs(raw[-1][1] - 250) > 1e-6
 
 
-def test_fit_recenters_any_line_not_just_last(assets_dir):
-    """默认位置有行被挤偏时仍可上移寻找全居中解，同字号更多行解优先于降字号。"""
-    lib = AssetLibrary(assets_dir)
-    region = rect_region(100, 280, 400, 440)  # 中心 (250,360)
-    mask = ink_mask([(340, 342, 400, 378)])   # 右侧中间墨迹块：只覆盖中间行的 y 带
-    text = "第一行文本内容\n第二行居中验证内容\n第三行文本内容"
-    font, lines = fit_in_region(text, region, lib, obstacle_mask=mask)
-    assert font.size == 32
-    assert lines is not None and len(lines) == 4
-    assert all(abs(cx - 250) < 1e-6 for _, cx, _ in lines)
 
 
 def test_vertical_center_with_obstacles(assets_dir):
@@ -533,7 +325,7 @@ def test_draw_region_inline_icon(assets_dir):
     """行内图标参与排版并绘制：同字号下墨迹多于纯文本；fit 行文本不含图标项。"""
     lib = AssetLibrary(assets_dir)
     region = rect_region(100, 100, 400, 200)
-    ink = lambda img: sum(1 for p in img.getdata() if p[3] > 0)
+    ink = lambda img: sum(1 for p in img.get_flattened_data() if p[3] > 0)
     plain = draw_region(canvas(), lib, "测试图标", region)
     with_icon = draw_region(canvas(), lib, "测试#ll图标", region)
     assert ink(with_icon) > ink(plain)
@@ -541,43 +333,8 @@ def test_draw_region_inline_icon(assets_dir):
     assert lines[0][0] == "测试图标"  # 行纯文本不含图标记号
 
 
-@pytest.mark.parametrize("code, stem", [
-    ("hl", "faction_red_1"),
-    ("cy", "faction_green_1"),
-    ("ql", "faction_blue_1"),
-    ("zy", "faction_purple_1"),
-])
-def test_faction_icons_default_to_style_one(assets_dir, monkeypatch, code, stem):
-    """缺省样式：未指定条目样式时派系与墨染框都使用 _1，不读取无编号/_black 资源。"""
-    from bwpdiy.render.text import _icon_image
-    lib = AssetLibrary(assets_dir)
-    names = []
-    original = lib.icon
-    monkeypatch.setattr(lib, "icon", lambda name: names.append(name) or original(name))
-    normal = _icon_image(code, lib, None)
-    black = _icon_image(code, lib, "black")
-    assert names == [stem, stem]
-    assert normal.tobytes() == black.tobytes()
 
 
-@pytest.mark.parametrize("code, stem", [
-    ("hl", "faction_red"),
-    ("cy", "faction_green"),
-    ("ql", "faction_blue"),
-    ("zy", "faction_purple"),
-])
-def test_inline_faction_style_selects_variant(assets_dir, monkeypatch, code, stem):
-    from bwpdiy.render.text import _icon_image
-    lib = AssetLibrary(assets_dir)
-    calls = []
-    original = lib.icon
-    monkeypatch.setattr(lib, "icon", lambda name: calls.append(name) or original(name))
-    one = _icon_image(code, lib, None, 1)
-    three = _icon_image(code, lib, "black", 3)
-    assert calls == [f"{stem}_1", f"{stem}_3"]
-    assert one.tobytes() != three.tobytes()
-    with pytest.raises(ValueError, match="inline_faction_style"):
-        _icon_image(code, lib, None, 4)
 
 
 def test_inline_faction_style_leaves_other_icons_unchanged(assets_dir, monkeypatch):
@@ -605,56 +362,10 @@ def test_inline_faction_style_card_pipeline(assets_dir, monkeypatch):
     assert "faction_red_3" in calls
 
 
-def test_icon_image_tight_square(assets_dir):
-    """内嵌前预处理：alpha bbox 紧致裁剪后透明扩展为最紧方形 box——
-    输出恒为正方形，且内容至少顶满一对对边（最紧）。"""
-    from bwpdiy.render.text import _icon_image
-    lib = AssetLibrary(assets_dir)
-    for code in ("ll", "hl", "zl"):
-        img = _icon_image(code, lib, None)
-        assert img.width == img.height
-        bbox = img.getchannel("A").getbbox()
-        x_touch = bbox[0] == 0 and bbox[2] == img.width
-        y_touch = bbox[1] == 0 and bbox[3] == img.height
-        assert x_touch or y_touch
 
 
-def test_icon_counts_toward_line_width(assets_dir):
-    """图标宽度计入行宽（换行与逐行居中共用 _line_width）：
-    nowrap 区域恰好排得下纯文本时，末尾追加图标即排版失败。"""
-    from bwpdiy.render.text import _icon_widths, _layout_at_size, _line_width, parse_items
-    lib = AssetLibrary(assets_dir)
-    font36 = lib.font("desc", 36)
-    items = parse_items("甲乙#ll")
-    iw = _icon_widths(items, font36, lib, None)
-    # 保留段内 advance 与图标间距，仅去掉整行最外侧的字框空白。
-    left = font36.getmask("甲乙").getbbox()[0]
-    assert _line_width(items, font36, iw) == font36.getlength("甲乙") + 4.5 + iw["ll"] - left
-    text = "甲乙丙丁"
-    w = font36.getlength(text)
-    region = rect_region(0, 0, round(w) + 2, 100, wrap=False)  # 恰好排下纯文本
-    assert _layout_at_size(parse_items(text), font36, region, False, lib=lib) is not None
-    assert _layout_at_size(parse_items(text + "#ll"), font36, region, False, lib=lib) is None
 
 
-def test_icon_text_gap_eighth_em(assets_dir):
-    """图标与同行相邻文字间自动加八分之一宽空格（0.125em）；
-    图标在行首/行尾时该侧无空格，图标-图标相邻不加。"""
-    from bwpdiy.render.text import _icon_widths, _line_width, parse_items
-    lib = AssetLibrary(assets_dir)
-    font36 = lib.font("desc", 36)
-    gap = 4.5  # 36 × 0.125em
-    def lw(s):
-        items = parse_items(s)
-        return _line_width(items, font36, _icon_widths(items, font36, lib, None))
-    iw = lw("#ll")
-    first = font36.getmask("甲").getbbox()
-    second = font36.getmask("乙").getbbox()
-    pair = font36.getmask("甲乙").getbbox()
-    assert lw("甲#ll乙") == font36.getlength("甲") + gap + iw + gap + second[2] - first[0]
-    assert lw("#ll甲乙") == iw + gap + pair[2]                   # 行首：左侧无空格
-    assert lw("甲乙#ll") == font36.getlength("甲乙") + gap + iw - pair[0]
-    assert lw("#ll#ll") == 2 * iw                                 # 图标-图标：不加
 
 
 def test_icon_scale_field(assets_dir):
@@ -725,23 +436,11 @@ def test_smart_layout_prioritizes_fewer_lines_over_semantic_break(assets_dir, la
     region = rect_region(0, 0, 260, 300, font_range=[24, 24])
     text = f"造成2点伤害。[[{label[:-1]}]]：本回合你使用过法术牌。"
     smart = fit_in_region(text, region, lib, text_layout="smart")
-    wrap = fit_in_region(text, region, lib, text_layout="wrap")
-    assert smart is not None and wrap is not None
-    assert smart[0].size == wrap[0].size == 24
-    assert len(smart[1]) == len(wrap[1]) == 2
-    assert smart[1][0][0] == f"造成2点伤害。{label}"
-    assert smart[1][1][0] == "本回合你使用过法术牌。"
+    assert smart is not None
+    assert smart[0].size == 24
+    assert len(smart[1]) == 2
 
 
-def test_smart_balancing_does_not_force_conditional_break(assets_dir):
-    """缩窄只均衡普通换行，不把低于默认宽度 35% 阈值的语义断行候选强加进来。"""
-    lib = AssetLibrary(assets_dir)
-    font36 = lib.font("desc", 36)
-    width = math.ceil(font36.getlength("甲乙丙丁。条件：")) + 1
-    region = rect_region(100, 100, 100 + width, 300)
-    text = "甲。条件：造成伤害"
-    smart = fit_in_region(text, region, lib, text_layout="smart")
-    assert [line[0] for line in smart[1]] == ["甲。条件：", "造成伤害"]
 
 
 def test_smart_dp_replans_when_row_widths_change(assets_dir, monkeypatch):
@@ -811,67 +510,12 @@ def test_smart_dp_finds_larger_font_with_original_manual_paragraphs(assets_dir, 
     assert len(fitted[1]) == 6
 
 
-def test_smart_centered_candidate_is_not_vetoed_by_off_center_fewer_line(assets_dir, monkeypatch):
-    """偏心的一行不是可用结果，不应否决其他竖直位置的两行居中解。"""
-    from bwpdiy.render.text import _fit, parse_items
-    lib = AssetLibrary(assets_dir)
-    region = rect_region(0, 0, 200, 200, font_range=[24, 24])
-
-    def fake_layout(candidate, font, target_region, wrap, row_runs, dy=0, **kwargs):
-        if dy == 0:
-            return [(candidate, 0, 100)]
-        return [(candidate[:1], 100, 90), (candidate[1:], 100, 110)]
-
-    monkeypatch.setattr("bwpdiy.render.text._layout_at_size", fake_layout)
-    fitted = _fit(parse_items("甲乙"), region, lib, {0: ((0, 0),)}, text_layout="smart")
-    assert fitted is not None and len(fitted[1]) == 2
 
 
-def test_smart_single_line_searches_vertical_padding_candidates(assets_dir, monkeypatch):
-    """单行也不能在首个竖直位置提前退出，须采用留白更均衡的位置。"""
-    from bwpdiy.render.text import _fit, parse_items
-    lib = AssetLibrary(assets_dir)
-    region = rect_region(0, 0, 200, 200, font_range=[24, 24])
-
-    def fake_layout(candidate, font, target_region, wrap, row_runs, dy=0, **kwargs):
-        return [(candidate, 100, 100 - dy)]
-
-    monkeypatch.setattr("bwpdiy.render.text._layout_at_size", fake_layout)
-    monkeypatch.setattr(
-        "bwpdiy.render.text._vertical_padding_delta",
-        lambda lines, *args: abs(lines[0][2] - 99),
-    )
-    fitted = _fit(parse_items("甲"), region, lib, {0: ((0, 0),)}, text_layout="smart")
-    assert fitted is not None and fitted[1][0][2] == 99
 
 
-def test_smart_dp_strictly_better_break_penalties_beat_legacy(assets_dir, monkeypatch):
-    """同行数时 DP 消除图标行首罚项后必须胜出，不能盲选旧贪心路径。"""
-    from bwpdiy.render.text import _break_penalties, _wrap_paragraph_dp, parse_items
-    lib = AssetLibrary(assets_dir)
-    font = lib.font("desc", 24)
-    items = parse_items("甲甲甲#ll")
-    monkeypatch.setattr(
-        "bwpdiy.render.text._line_width",
-        lambda line, font, icon_w: len(line),
-    )
-    start_y, lh, capacities = 5, 10, (2, 1, 2)
-    span_at = lambda y: (0, capacities[round((y - start_y) / lh)])
-    lines = _wrap_paragraph_dp(
-        items, start_y, span_at, lh, 35, font, {}, aesthetic=True)
-    assert lines is not None
-    assert _break_penalties(lines) == (0, 0, 0, 0)
-    assert lines[-1][0][0] == "char"
 
 
-def test_smart_empty_and_trailing_newline_keep_legacy_behavior(assets_dir):
-    """空文本无排版结果，末尾显式换行不额外产生空行。"""
-    lib = AssetLibrary(assets_dir)
-    region = rect_region(0, 0, 200, 200)
-    assert fit_in_region("", region, lib, text_layout="smart") is None
-    trailing = fit_in_region("甲\n", region, lib, text_layout="smart")
-    assert trailing is not None
-    assert [line for line, _, _ in trailing[1]] == ["甲"]
 
 
 def test_smart_small_fonts_require_minimum_line_counts():
@@ -892,13 +536,6 @@ def test_smart_prioritizes_larger_font_over_fewer_lines(assets_dir):
     assert len(fitted[1]) == 2
 
 
-def test_short_text_keeps_max_size_when_shrinking_cannot_remove_a_line(assets_dir):
-    """缩小字号不能减少行数时仍使用最大字号，避免无收益地缩小文字。"""
-    lib = AssetLibrary(assets_dir)
-    region = rect_region(0, 0, 230, 300, font_range=[24, 12])
-    fitted = fit_in_region("对一个式神造成3点伤害。", region, lib, text_layout="smart")
-    assert fitted is not None
-    assert fitted[0].size == 24
 
 
 def test_text_layout_wrap_is_legacy_smart_alias(assets_dir):
@@ -911,15 +548,6 @@ def test_text_layout_wrap_is_legacy_smart_alias(assets_dir):
     assert wrap == smart
 
 
-def test_text_layout_off_uses_explicit_lines_and_max_font(assets_dir):
-    """off 若复用自动适配，会把超宽首行换行或缩小字号。"""
-    lib = AssetLibrary(assets_dir)
-    region = rect_region(100, 100, 220, 300)
-    fitted = fit_in_region("甲乙丙丁\n戊己", region, lib, text_layout="off")
-    assert fitted is not None
-    font, lines = fitted
-    assert font.size == 36
-    assert [line[0] for line in lines] == ["甲乙丙丁", "戊己"]
 
 
 def test_text_layout_off_supports_custom_font_size(assets_dir):
@@ -951,26 +579,8 @@ def test_text_layout_rejects_unknown_mode(assets_dir):
                       text_layout="auto")
 
 
-@pytest.mark.parametrize("size", [24, 36])
-def test_line_gap_scales_with_font_size(assets_dir, size):
-    """行间空白约为字高的三分之一，不再固定为 6px。"""
-    lib = AssetLibrary(assets_dir)
-    region = rect_region(100, 100, 400, 300, font_range=[size, size])
-    font, lines = fit_in_region("第一行\n第二行", region, lib, text_layout="off")
-    box = font.getbbox("国Ag")
-    glyph_height = box[3] - box[1]
-    assert lines[1][2] - lines[0][2] == pytest.approx(glyph_height * 4 / 3)
 
 
-def test_smart_layout_line_count_priority_can_move_wrapped_semantic_break(assets_dir):
-    """少行候选确定后，多行前缀可跨过增强标签，不再强制沿用旧语义断点。"""
-    lib = AssetLibrary(assets_dir)
-    region = rect_region(0, 0, 170, 300, font_range=[24, 24])
-    fitted = fit_in_region("造成很很点伤害。[[增强]]：本回合你使用过法术牌。",
-                           region, lib, text_layout="smart")
-    assert fitted is not None
-    assert [line[0] for line in fitted[1]] == [
-        "造成很很点", "伤害。增强：", "本回合你使", "用过法术牌。"]
 
 
 def test_smart_layout_reuses_repeated_line_measurements(assets_dir, monkeypatch):

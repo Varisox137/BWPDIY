@@ -337,8 +337,15 @@ def render_mechanism(mech: dict, assets_dir, layout: dict | None = None,
     name_x = (text_x if not badge else
               region["badge_pos"][0] + region["badge_size"] + BADGE_NAME_GAP)
     available_name_width = img.width - name_x - max(0, text_x)
-    while name_size > 8 and name_font.getlength(name) > available_name_width:
-        name_size -= 1
+    if name_size > 8 and name_font.getlength(name) > available_name_width:
+        low, high = 8, name_size - 1
+        while low < high:
+            mid = (low + high + 1) // 2
+            if lib.font("desc", mid).getlength(name) <= available_name_width:
+                low = mid
+            else:
+                high = mid - 1
+        name_size = low
         name_font = lib.font("desc", name_size)
     if name_font.getlength(name) > available_name_width:
         raise ValueError("机制关键字名过长，无法放入框内")

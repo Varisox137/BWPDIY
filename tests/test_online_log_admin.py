@@ -56,7 +56,7 @@ def test_log_admin_http_api_is_read_only_and_authenticated(tmp_path):
     service = OnlineLogService(tmp_path, current)
     handler = partial(PrototypeHandler, directory=str(PROTOTYPE_DIR))
     server = PrototypeServer(("127.0.0.1", 0), handler, log_admin=service)
-    thread = Thread(target=server.serve_forever, daemon=True)
+    thread = Thread(target=lambda: server.serve_forever(poll_interval=0.01), daemon=True)
     thread.start()
     try:
         connection = HTTPConnection("127.0.0.1", server.server_port, timeout=5)

@@ -372,6 +372,20 @@ def test_draw_region_inline_icon(assets_dir):
 
 
 
+def test_inline_faction_icons_crop_nontransparent_pixels_and_pad_square(assets_dir):
+    from bwpdiy.render.text import _icon_image
+    lib = AssetLibrary(assets_dir)
+    for style in (1, 2, 3):
+        icon = _icon_image("hl", lib, "black", style)
+        source = lib.icon(f"faction_red_{style}")
+        cropped = source.crop(source.getchannel("A").getbbox())
+        side = max(cropped.size)
+        expected = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+        expected.alpha_composite(cropped, ((side - cropped.width) // 2, (side - cropped.height) // 2))
+        assert icon.size == expected.size
+        assert icon.tobytes() == expected.tobytes()
+
+
 def test_inline_faction_style_leaves_other_icons_unchanged(assets_dir, monkeypatch):
     from bwpdiy.render.text import _icon_image
     lib = AssetLibrary(assets_dir)

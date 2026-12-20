@@ -23,7 +23,8 @@ DP 不比较行宽，同质量结果沿用每行尽量填满的贪心路径；�
 图标处于行首/行尾时该侧无空格（空格只存在于同一行内的文字-图标相邻处，
 图标与图标相邻不加）。
 '#' 后跟两个英文字母才视为图标代码：未知代码 ValueError；其余 '#' 为字面字符。
-派系图标按条目 inline_faction_style 使用 _1/_2/_3（缺省 _1，icon_variant 不改变派系样式）。
+派系图标按条目 inline_faction_style 使用 _1/_2/_3（缺省 _1，icon_variant 不改变派系样式），
+按 alpha>0 非透明矩形裁剪，再居中透明补方，保留抗锯齿淡边缘。
 """
 
 import re
@@ -143,17 +144,18 @@ def _plain(items: list[tuple[str, str, bool]]) -> str:
 
 def _icon_image(code: str, lib: AssetLibrary, icon_variant: str | None,
                 inline_faction_style: int = 1) -> Image.Image:
-    """图标原图按 alpha≥128 碰撞轮廓紧致裁剪（抗锯齿淡边缘不算墨迹，仿牌框阈值
-    预处理）后，alpha_composite 透明扩展为容纳内容的最紧方形 box（保真源 alpha、
-    内容居中，内嵌前预处理：图标占位恒为正方形）；派系图标按条目选择 1/2/3 样式。"""
+    """普通图标按 alpha≥128 碰撞轮廓紧致裁剪，再透明扩展为最紧方形 box；
+    派系图标按 alpha>0 非透明矩形裁剪并居中补方，保留抗锯齿淡边缘。"""
     stem = ICON_CODES[code]
-    if stem.startswith("faction_"):
+    is_faction = stem.startswith("faction_")
+    if is_faction:
         if (isinstance(inline_faction_style, bool)
                 or inline_faction_style not in (1, 2, 3)):
             raise ValueError("inline_faction_style 必须是 1、2 或 3")
         stem = f"{stem}_{inline_faction_style}"
     img = lib.icon(stem)
-    bbox = img.getchannel("A").point(lambda v: 255 if v >= 128 else 0).getbbox()
+    alpha = img.getchannel("A")
+    bbox = alpha.getbbox() if is_faction else alpha.point(lambda v: 255 if v >= 128 else 0).getbbox()
     if bbox:
         img = img.crop(bbox)
     side = max(img.width, img.height)

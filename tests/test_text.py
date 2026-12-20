@@ -560,6 +560,42 @@ def test_semantic_line_break_prefers_complete_words(assets_dir, monkeypatch):
     assert all(cx == pytest.approx(anchor_x) for _, cx, _ in fitted[1])
 
 
+def test_adjacent_line_balancing_can_extend_earlier_line(assets_dir, monkeypatch):
+    """首行过短时把下一行开头移回，不局限于末两行的单向调整。"""
+    import json
+    from pathlib import Path
+    from bwpdiy.render import pipeline
+    from bwpdiy.render.layout import get_type_layout
+    text = "当九命猫气绝时，复活她并结附一个‘[[九命]]’。"
+    card = {"type": "式神", "name": "九命猫", "description": text,
+            "shikigami": "九命猫", "faction": "红莲", "power": 3, "health": 2}
+    lib = AssetLibrary(assets_dir)
+    layouts = json.loads(Path(
+        "bwpdiy/render/default_layout.json").read_text(encoding="utf-8"))
+    layout = get_type_layout(layouts, "式神", "black")
+    frame_info = {}
+    pipeline._normalize_frame(lib.frame("form", "black"), frame_info)
+    layout = pipeline._to_canvas_coords(layout, *frame_info["anchor"])
+    captured = {}
+
+    def capture(canvas, lib, text, region, **kwargs):
+        captured.update(region=region, kwargs=kwargs)
+        return canvas
+
+    monkeypatch.setattr(pipeline, "draw_region", capture)
+    pipeline._draw_static(
+        Image.new("RGBA", (512, 512), (0, 0, 0, 0)), layout, card, lib, "black")
+    kwargs = captured["kwargs"]
+    fitted = fit_in_region(
+        text, captured["region"], lib, obstacle_mask=kwargs["obstacle_mask"],
+        icon_variant=kwargs["icon_variant"], text_layout="smart")
+    assert fitted is not None
+    assert fitted[0].size == 24
+    assert [line[0] for line in fitted[1]] == [
+        "当九命猫气绝时，", "复活她并结附", "一个‘九命’。",
+    ]
+
+
 def test_smart_dp_finds_larger_font_with_original_manual_paragraphs(assets_dir, monkeypatch):
     """分段重排应利用大字号六行解，不再退回小字号五行。"""
     import json

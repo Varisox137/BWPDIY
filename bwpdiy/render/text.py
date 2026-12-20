@@ -3,7 +3,7 @@
 卡牌可选 smart/off（旧 wrap 为 smart 兼容别名）：smart 独立开头纯关键字短句，强制分段内动态规划换行；
 全局优先最大字号，字号逐号递减、不使用二分，20/16/12 及以下分别要求至少 4/5/6 行；同字号先选最少行数，再比较语义断行、断行美观与实际上下留白；
 DP 不比较行宽，同质量结果沿用每行尽量填满的贪心路径；同字号同行数时以领域词典最长匹配的拆词数作为软罚项。
-末行过短时仅缩短倒数第二行并把末尾内容移入末行，首个末行/倒数第二行实际可见宽度比达到 0.5 的结果即停止；其余行、字号和行数不变，不修改布局。
+相邻行实际可见宽度比低于 0.5 时局部双向移动内容；达标候选优先子句标点边界和最少移动，其余行、字号、行数及强制分段不变，不修改布局。
 所有行必须居中；最终按文字与角标各自实际非透明像素检测遮挡，不使用行矩形或组件矩形判定。
 默认竖直位置不可行时，上移可行解优先于缩宽；常规候选均不可行时才额外搜索缩宽方案。off 仅显式分行，可指定字号。
 所有公开排版入口至少保留 4px 四边内边距。
@@ -824,57 +824,86 @@ def _fit(items: list[tuple[str, str, bool]], region: dict, lib: AssetLibrary,
         return (*fitted, best[2]) if include_shift else fitted
 
     def balanced(fitted):
-        """仅缩短倒数第二行并扩充末行，直至末行/前行可见宽度比达到一半。"""
+        """相邻行极端失衡时局部双向移动内容，达到一半行宽比即停止。"""
         font, lines = fitted
-        if text_layout != "smart" or len(lines) < 2 or (keyword_first and len(lines) == 2):
+        if text_layout != "smart" or len(lines) < 2:
             return fitted
-        before, after = lines[-2][0], lines[-1][0]
-        combined = before + after
-        if not before or list(items[-len(combined):]) != combined:
-            return fitted
-        icon_w = _icon_widths(combined, font, lib, icon_variant,
-                              region.get("icon_scale", 1.0), inline_faction_style)
-
-        def ratio(candidate_lines):
-            previous_width = _line_width(candidate_lines[-2][0], font, icon_w)
-            last_width = _line_width(candidate_lines[-1][0], font, icon_w)
-            return last_width / previous_width if previous_width else 1.0
+        adjustable, cursor, separated = [], 0, False
+        for line, _, _ in lines:
+            if list(items[cursor:cursor + len(line)]) != line:
+                return fitted
+            adjustable.append(not separated)
+            cursor += len(line)
+            separated = False
+            while cursor < len(items) and (
+                    items[cursor][0] == "break"
+                    or (items[cursor][0] == "char" and items[cursor][1] == "\n")):
+                separated = True
+                cursor += 1
 
         def quality(candidate_lines):
             return _candidate_score(
                 candidate_lines, font, region, lib, icon_variant,
                 inline_faction_style, keyword_first, 0, lexicon)[1:-2]
 
-        base_quality = quality(lines)
-        best = fitted
-        best_ratio = ratio(lines)
-        if best_ratio >= 0.5:
-            return fitted
-        for cut in range(len(before) - 1, 0, -1):
-            new_before, moved = before[:cut], before[cut:]
-            new_after = moved + after
-            if _starts_with_closing_punctuation(new_after[0]):
-                continue
-            candidate_lines = lines[:-2] + [
-                (new_before, lines[-2][1], lines[-2][2]),
-                (new_after, lines[-1][1], lines[-1][2]),
-            ]
-            if any(_line_width(line, font, icon_w) > region["width"]
-                   for line, _, _ in candidate_lines[-2:]):
-                continue
-            if quality(candidate_lines) > base_quality:
-                continue
-            if (obstacle_mask is not None and _lines_collide_with_obstacle(
-                    candidate_lines[-2:], font, region, lib, icon_variant,
-                    inline_faction_style, obstacle_mask)):
-                continue
-            candidate_ratio = ratio(candidate_lines)
-            candidate = (font, candidate_lines)
-            if candidate_ratio >= 0.5:
-                return candidate
-            if candidate_ratio > best_ratio:
-                best, best_ratio = candidate, candidate_ratio
-        return best
+        def balance_pair(current, index):
+            left, right = current[index - 1][0], current[index][0]
+            if not left or not right:
+                return current
+            icon_w = _icon_widths(left + right, font, lib, icon_variant,
+                                  region.get("icon_scale", 1.0), inline_faction_style)
+
+            def pair_ratio(pair):
+                widths = [_line_width(line, font, icon_w) for line in pair]
+                return min(widths) / max(widths) if max(widths) else 1.0
+
+            initial_ratio = pair_ratio((left, right))
+            if initial_ratio >= 0.5:
+                return current
+            expand_left = _line_width(left, font, icon_w) < _line_width(right, font, icon_w)
+            cuts = (range(1, len(right)) if expand_left
+                    else range(len(left) - 1, 0, -1))
+            base_quality = quality(current)
+            best, best_ratio = current, initial_ratio
+            best_qualified = best_qualified_key = None
+            for cut in cuts:
+                if expand_left:
+                    new_left, new_right = left + right[:cut], right[cut:]
+                else:
+                    new_left, new_right = left[:cut], left[cut:] + right
+                if _starts_with_closing_punctuation(new_right[0]):
+                    continue
+                changed = [
+                    (new_left, current[index - 1][1], current[index - 1][2]),
+                    (new_right, current[index][1], current[index][2]),
+                ]
+                if any(_line_width(line, font, icon_w) > region["width"]
+                       for line, _, _ in changed):
+                    continue
+                candidate = current[:index - 1] + changed + current[index + 1:]
+                candidate_quality = quality(candidate)
+                if candidate_quality > base_quality:
+                    continue
+                if (obstacle_mask is not None and _lines_collide_with_obstacle(
+                        changed, font, region, lib, icon_variant,
+                        inline_faction_style, obstacle_mask)):
+                    continue
+                candidate_ratio = pair_ratio((new_left, new_right))
+                if candidate_ratio >= 0.5:
+                    clause_penalty = not (
+                        new_left[-1][0] == "char" and new_left[-1][1] in "，。！？；：")
+                    movement = cut if expand_left else len(left) - cut
+                    key = (candidate_quality, clause_penalty, movement)
+                    if best_qualified_key is None or key < best_qualified_key:
+                        best_qualified, best_qualified_key = candidate, key
+                elif candidate_ratio > best_ratio:
+                    best, best_ratio = candidate, candidate_ratio
+            return best_qualified if best_qualified is not None else best
+
+        for index in range(len(lines) - 1, 0, -1):
+            if adjustable[index] and not (keyword_first and index == 1):
+                lines = balance_pair(lines, index)
+        return font, lines
 
     def narrowed_at_size(size, minimum_lines):
         """默认宽度无居中解时逐像素缩宽救援，采用首个可行宽度。"""

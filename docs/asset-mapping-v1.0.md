@@ -46,7 +46,7 @@ assets/
 | R/SR/SSR 花标 | `rarity/`；black、reinforce 等无专图时回退常规版，协战不保留 reinforce_* 专图 |
 | legacy N 花标 | `rarity/N.png`，仅扩展功能可选 |
 | legacy 三变体大派系标 | `factions/`；式神大标缺省样式 2 |
-| 逐条目派系小标 | `icons/faction_*`；由 `inline_faction_style` 选择，缺省 1 |
+| 逐条目派系小标 | `icons/faction_*`；由 `inline_faction_style` 选择，缺省 2 |
 | 力量、生命、护甲、破甲、幻境耐久 | `stats/`；负护甲用 combat_fragile，默认变体 2 |
 | 状态与大角标资源 | `stats/{energy,countdown,defeated_countdown,combat_power,weak}.png`；小卡战力/乏力也用这里的 stats 大图 |
 | 文本小图标 | `icons/`；只有描述内嵌 `#zl/#fl` 等使用此目录 |

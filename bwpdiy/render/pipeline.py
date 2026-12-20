@@ -276,7 +276,7 @@ def _draw_static(canvas, type_layout: dict, card: dict, lib, variant: str):
         canvas = draw_region(canvas, lib, card["description"], regions["desc"],
                              obstacle_mask=obstacle_mask, fill=desc_fill,
                              keyword_fill=kw_fill, icon_variant=variant,
-                             inline_faction_style=card.get("inline_faction_style", 1),
+                             inline_faction_style=card.get("inline_faction_style", 2),
                              text_layout=card.get("text_layout", "smart"),
                              text_font_size=card.get("text_font_size"),
                              semantic_terms=tuple(

@@ -129,9 +129,9 @@ function buildMechForm() {
       v => MECH_BADGES.find(([val]) => val === v)[1]);
   }
   if (extOptions.marker) selRowC(div, '内嵌派系样式', ['1', '2', '3'],
-    String(mechForm.inline_faction_style ?? 1), v => {
+    String(mechForm.inline_faction_style ?? 2), v => {
       const style = parseInt(v, 10);
-      if (style === 1) delete mechForm.inline_faction_style;
+      if (style === 2) delete mechForm.inline_faction_style;
       else mechForm.inline_faction_style = style;
       afterMechEdit();
     });

@@ -117,7 +117,7 @@ def test_inline_faction_style_mechanism_pipeline(assets_dir, monkeypatch):
     monkeypatch.setattr(lib, "icon", lambda name: calls.append(name) or original(name))
     render_mechanism(_mech(text="#hl"), assets_dir)
     render_mechanism(_mech(text="#hl", inline_faction_style=3), assets_dir)
-    assert calls == ["faction_red_1", "faction_red_3"]
+    assert calls == ["faction_red_2", "faction_red_3"]
 
 
 def test_unknown_icon_code_raises(assets_dir):

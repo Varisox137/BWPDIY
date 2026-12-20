@@ -20,7 +20,7 @@
   区域左缘），文本块竖直居中于框中心 + text_dy。
 - 描述复用卡面文本管线：[[关键字]] 金色高亮、#xx 内嵌小图标（text.py parse_items /
   _draw_styled_line）；正文颜色按框体（浅框深字/黑框浅字，TEXT_FILL）；
-  派系图标按机制 inline_faction_style 使用 _1/_2/_3（缺省 _1，黑框同口径）。
+  派系图标按机制 inline_faction_style 使用 _1/_2/_3（缺省 _2，黑框同口径）。
 - 软上限 MAX_LINES 行（描述行数），超过抛 ValueError 防爆图。
 - 可选 chars_per_line 为每行汉字数（缺省按布局文本宽，出厂默认 12），框体居中
   裁除/拼接中段并同步调整文本区域；过长机制名自动缩字号，最小 8px 仍放不下则报错；
@@ -215,7 +215,7 @@ def _resize_frame_width(img: Image.Image, width: int) -> Image.Image:
 
 def _wrap_items(items: list[tuple[str, str, bool]], font, lib: AssetLibrary,
                 width: float, icon_variant: str | None,
-                icon_scale: float = 1.0, inline_faction_style: int = 1) -> list[list]:
+                icon_scale: float = 1.0, inline_faction_style: int = 2) -> list[list]:
     """固定字号按可用宽度贪心换行（图标宽度按 icon_scale 缩放计入），\n 强制断行
     （不产生空行，与 _normalize_newlines 口径一致）。"""
     icon_w = _icon_widths(items, font, lib, icon_variant, icon_scale, inline_faction_style)
@@ -307,7 +307,7 @@ def render_mechanism(mech: dict, assets_dir, layout: dict | None = None,
         raise ValueError(f"目标宽度超过边长上限 {MAX_RENDER_SIDE}")
     text_width = min(text_width, final_width - text_x)
     items = parse_items(_normalize_newlines(text))
-    inline_faction_style = mech.get("inline_faction_style", 1)
+    inline_faction_style = mech.get("inline_faction_style", 2)
     lines = _wrap_items(items, font, lib, text_width, icon_variant, cfg["icon_scale"],
                         inline_faction_style)
     if len(lines) > MAX_LINES:

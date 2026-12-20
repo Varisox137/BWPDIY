@@ -1299,9 +1299,9 @@ function buildForm() {
     }
   }
   if (!inTutorial && extOptions.marker) selRowC(advanced, '内嵌派系样式', ['1', '2', '3'],
-    String(formData.inline_faction_style ?? 1), v => {
+    String(formData.inline_faction_style ?? 2), v => {
       const style = parseInt(v, 10);
-      if (style === 1) delete formData.inline_faction_style;
+      if (style === 2) delete formData.inline_faction_style;
       else formData.inline_faction_style = style;
       afterEdit();
     });

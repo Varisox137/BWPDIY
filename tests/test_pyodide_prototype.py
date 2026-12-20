@@ -59,7 +59,11 @@ def test_initial_form_is_neutral_and_tutorial_last_step_has_no_next():
     assert card_type["options"][0]["value"] == "式神"
     for select in parser.selects:
         selected = [index for index, option in enumerate(select["options"]) if "selected" in option]
-        assert selected in ([], [0]), select["attrs"]
+        key = select["attrs"].get("data-card") or select["attrs"].get("data-mech")
+        if key == "inline_faction_style":
+            assert selected == [1], select["attrs"]
+        else:
+            assert selected in ([], [0]), select["attrs"]
     for attrs in parser.inputs:
         input_type = attrs.get("type", "text")
         if input_type != "number":

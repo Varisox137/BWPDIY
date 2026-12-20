@@ -115,7 +115,7 @@ large.save("card@2x.png")
 - 类型：式神/战斗/法术/形态/幻境/协战；式神/形态使用 `power/health`，幻境使用 `durability`，战斗使用 `power+/shield+`，觉醒法术使用 `power+/health+`。
 - 可选：`evolve`、`level_color`、各数值的 `<field>_color`、`footer`、`layout`。勾玉支持 `yellow/cyan/purple/red/blue/brown/greyblue/orange` 八色；`level_4_*` 与 `level_3_4_*` 仅为备用命名，当前等级仍为 1–3。
 - `text_layout` 为 `smart/off`，旧 `wrap` 作为 `smart` 兼容别名，缺省 `smart`：智能模式独立开头纯关键字短句并比较条件类标签前的断行；单行的标签前缀至少占可用宽 35% 才自动断行，已自然排成多行的前缀不受此限。全局优先最大字号，20/16/12 及以下分别要求至少 4/5/6 行，无满足解时回退最大字号可行结果；同字号跨竖直避让位置与临时缩宽结果先选最少行数，同行数再避免闭标点/句读位于行首及比较/运算符、前引号或开括号留在行尾，再避免高亮短语跨行、内嵌图标位于行首，再减少领域词拆分（内置通用领域词与官方式神名，并动态使用卡名、所属/协战/衍生式神名）。最终智能模式在相邻行实际可见宽度比低于 0.5 时，从后向前局部双向移动内容；达标候选先比较断行质量，再优先子句标点边界和最少移动；字号、行数、强制分段及居中不变；所有行严格居中，并按文字与角标实际非透明像素检测遮挡；不修改传入布局。`off` 仅显式换行、不避让角标，`text_font_size` 可用 1–128 整数覆盖文本区最大字号。文本区四边至少保留 4px，原生尺寸调用等比缩放。描述行间空白随实际字号取字高的 1/3。换行与水平居中按整行文字掩膜的最紧边界测宽，段内 advance/字距不变。这些字段属于卡牌描述，不影响机制正文。
-- `inline_faction_style` 为整数 1/2/3，缺省 1，控制本条卡牌描述中全部 `#hl/#cy/#ql/#zy` 内嵌派系图标；不再按墨染框自动切换派系文件。
+- `inline_faction_style` 为整数 1/2/3，缺省 2，控制本条卡牌描述中全部 `#hl/#cy/#ql/#zy` 内嵌派系图标；不再按墨染框自动切换派系文件。
 - 稀有度为 N/R/SR/SSR。R/SR/SSR 按框品读取专图，缺失时回退常规版；协战同样回退常规版，不使用独立 `reinforce_*` 花标，N 始终读取 `N.png`。
 - 临时渲染字段 `burst`：带符号整数，绝对值最多 10 位；非零时在卡牌右上角的独立 `pos` 布局位置绘制能量图标与 `+N`/`-N`，0 或缺省不绘制。旧等级相对 `offset` 布局在加载时按新旧默认位置差迁移，直接传入的旧布局仍可渲染。仅战斗/法术/形态/幻境支持，式神/协战直接忽略该字段；WebGUI 输入框仅允许非正整数，但渲染库仍接受带符号整数。`burst` 不属于 store 卡牌 schema，WebGUI 不持久化；BWPro 需要时应在调用 `render_card` 的渲染字典中临时传入。
 - 临时渲染字段 `status`：`None`（缺省）/`bless`（加护）/`eclipse`（蚀印）/`bond`（缘结）/`curse`（诅咒）/`radiance`（天晖）/`nightmare`（梦魇）/`eternal`（无始无终）/`endless`（无穷无尽）/`unused`（未使用）/`multi_status`（多状态）/`shown`（已展示），无等级卡也绘制；六类型布局均有独立 `status` 元素，以等级锚点加 `offset` 定位并用 `icon_size` 控制尺寸。资源保留中文文件名，由 `AssetLibrary.BADGE_FILES` 映射。状态标越出 512 基础画布时会扩展工作边界，最终紧致导出保留完整图标，原生宽高调用同样适用。它不属于 store schema、不由 WebGUI 持久化；这些状态仅用于大卡，不是机制 badge。
@@ -270,7 +270,7 @@ mech = {
     "name": "自定义机制",
     "frame": "invocation",       # invocation / skill / seal
     "text": "[[唯一]]。\n己方回合开始时，获得1#ll与#hl。",
-    "inline_faction_style": 2,   # 可选 1/2/3，缺省 1；控制本条全部派系小标
+    "inline_faction_style": 2,   # 可选 1/2/3，缺省 2；控制本条全部派系小标
 }
 image = render_mechanism(mech, assets, chars_per_line=12)
 image.save("mechanism.png")

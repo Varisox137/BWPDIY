@@ -392,8 +392,10 @@ def test_inline_faction_style_card_pipeline(assets_dir, monkeypatch):
     monkeypatch.setattr("bwpdiy.render.pipeline.load_card_artwork",
                         lambda card, lib: ((744, 1039), Image.new("RGBA", (744, 1039))))
     card = {"type": "法术", "name": "测试", "level": 1, "rarity": "R",
-            "shikigami": "山风", "description": "#hl", "inline_faction_style": 3}
+            "shikigami": "山风", "description": "#hl"}
     render_card(card, assets_dir)
+    render_card(dict(card, inline_faction_style=3), assets_dir)
+    assert "faction_red_2" in calls
     assert "faction_red_3" in calls
 
 

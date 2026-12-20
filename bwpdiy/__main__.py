@@ -112,10 +112,12 @@ def _version_line() -> str:
     if not getattr(sys, "frozen", False):
         return line
     from bwpdiy.resources import resource_root
+    from bwpdiy.timeutil import beijing_build_time
     try:
         timestamp = (resource_root() / "bwpdiy" / "build_time_utc.txt").read_text(
             encoding="utf-8").strip()
-    except OSError:
+        timestamp = beijing_build_time(timestamp)
+    except (OSError, ValueError):
         return line
     return f"{line}（打包时间：{timestamp}）" if timestamp else line
 

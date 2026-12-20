@@ -60,6 +60,23 @@ def test_run_log_keeps_recent_10(tmp_path):
     assert remaining[-1] == path  # 最旧的删除，本次新文件保留
 
 
+def test_online_log_uses_beijing_time(tmp_path, monkeypatch):
+    from datetime import datetime, timezone
+    timestamp = datetime(2026, 1, 1, 16, 30, tzinfo=timezone.utc).timestamp()
+    monkeypatch.setattr(runlog.time, "time", lambda: timestamp)
+    path = runlog.setup_run_logging(tmp_path, beijing_time=True)
+    assert path.name == f"bwpdiy-20260102-003000-{runlog.os.getpid()}.log"
+    record = logging.LogRecord("test", logging.INFO, __file__, 1, "消息", (), None)
+    record.created = timestamp
+    record.msecs = 0
+    handlers = [h for h in logging.getLogger().handlers
+                if getattr(h, "baseFilename", None) == str(path)
+                or type(h) is logging.StreamHandler]
+    assert len(handlers) == 2
+    for handler in handlers:
+        assert handler.formatter.formatTime(record) == "2026-01-02 00:30:00,000"
+
+
 def test_run_log_deletes_files_older_than_7_days(tmp_path):
     import os
     import time

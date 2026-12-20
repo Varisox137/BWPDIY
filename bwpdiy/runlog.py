@@ -2,6 +2,7 @@
 
 每次启动在 <运行目录>/logs/ 写 bwpdiy-YYYYMMDD-HHMMSS-PID.log（UTF-8，exe 取 exe 所在
 目录、开发取 cwd；不可写回退系统临时目录 bwpdiy-logs/），同时保留控制台输出；
+exe 与开发版使用本机时间，在线服务器通过 beijing_time=True 统一使用北京时间；
 最多保留最近 10 次运行日志，启动时同时删除超过 7 天的旧日志。文件记录 DEBUG
 及以上（GUI 按钮/字段变更、上传/保存与本地写操作），控制台只显示 INFO 及以上；
 PIL 的 PNG 字节流 DEBUG 屏蔽，PIL 自身 INFO 及以上保留。
@@ -17,6 +18,8 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+
+from bwpdiy.timeutil import beijing_localtime
 
 _KEEP = 10  # 最多保留最近几次运行日志
 _LOG_MAX_AGE_SECONDS = 7 * 86400
@@ -43,10 +46,11 @@ class LevelColorFormatter(logging.Formatter):
         return text.replace(level, f"\x1b[{color}m{level}\x1b[0m", 1)
 
 
-def setup_run_logging(log_dir: Path | None = None) -> Path:
+def setup_run_logging(log_dir: Path | None = None, beijing_time: bool = False) -> Path:
     """初始化 root 日志（文件+控制台），返回本次日志路径；重复调用幂等。
 
     log_dir 可注入（测试）；缺省按 frozen/cwd 推导，不可写回退临时目录。
+    beijing_time 仅供在线服务器启用；exe 与开发版默认使用本机时间。
     """
     global _LOG_PATH
     if _LOG_PATH is not None:
@@ -63,9 +67,11 @@ def setup_run_logging(log_dir: Path | None = None) -> Path:
         except OSError:
             log_dir = Path(tempfile.gettempdir()) / "bwpdiy-logs"
     log_dir.mkdir(parents=True, exist_ok=True)
-    path = log_dir / (time.strftime("bwpdiy-%Y%m%d-%H%M%S") + f"-{os.getpid()}.log")
-
+    localtime = beijing_localtime if beijing_time else time.localtime
     now = time.time()
+    path = log_dir / (time.strftime("bwpdiy-%Y%m%d-%H%M%S", localtime(now))
+                      + f"-{os.getpid()}.log")
+
     old = sorted(log_dir.glob("bwpdiy-*.log"))
     for stale in old:
         try:
@@ -83,12 +89,16 @@ def setup_run_logging(log_dir: Path | None = None) -> Path:
     root = logging.getLogger()
     root.setLevel(logging.DEBUG)
     fmt = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+    file_formatter = logging.Formatter(fmt)
+    file_formatter.converter = localtime
     file_handler = logging.FileHandler(path, encoding="utf-8")
     file_handler.setLevel(logging.DEBUG)  # 文件保留完整 DEBUG 轨迹
-    file_handler.setFormatter(logging.Formatter(fmt))
+    file_handler.setFormatter(file_formatter)
     console = logging.StreamHandler()
     console.setLevel(logging.INFO)  # 控制台不因高频 GUI/写操作事件刷屏
-    console.setFormatter(LevelColorFormatter(fmt, color=console.stream.isatty()))
+    console_formatter = LevelColorFormatter(fmt, color=console.stream.isatty())
+    console_formatter.converter = localtime
+    console.setFormatter(console_formatter)
     root.addHandler(file_handler)
     root.addHandler(console)
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)  # 每次预览一条，刷屏

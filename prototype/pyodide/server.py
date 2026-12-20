@@ -406,7 +406,7 @@ def main() -> None:
     from bwpdiy.runlog import setup_run_logging
     from prototype.pyodide.log_admin import OnlineLogService, private_permissions
 
-    log_path = setup_run_logging()
+    log_path = setup_run_logging(beijing_time=True)
     private_permissions(log_path.parent, directory=True)
     private_permissions(log_path)
     log_admin = OnlineLogService(log_path.parent, log_path)

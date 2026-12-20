@@ -18,8 +18,8 @@
 
 - `scripts/termux_server.sh` 仅用于 Pyodide 原型：校验干净 Git 部署副本后拉取 `main`，以 Python ≥3.12 标准库启动静态服务，不安装正式工具依赖；默认仅监听 `127.0.0.1:8640`，launcher 日志写入 `logs/`。原型运行日志复用 `runlog`，`/log-admin/` 提供只读 GUI；提取码每 10 分钟轮换并原子写入 `logs/.log-access-token`，只向交互终端显示秘密，日志与 localStorage 不记录提取码。
 - 正式版默认端口 8630，源码开发版 8631，`--port` 可覆盖。回环端口占用时显示服务/PID，只有交互 TTY 空回车确认才 taskkill 对应进程；非 TTY 或取消不得杀进程。
-- 正式版首行打印版本和包内 UTC 秒级打包时间（ISO 8601），开发版只打印版本。
-- 每次启动写 `<运行目录>/logs/bwpdiy-<日期时间>-<PID>.log`；exe 取 exe 目录，开发取 cwd，不可写时回退临时目录 `bwpdiy-logs/`。保留最近 10 次并删除超过 7 天的旧日志。
+- 正式版首行打印版本和包内 UTC 秒级打包时间换算后的北京时间（ISO 8601，`+08:00`），开发版只打印版本。
+- 每次启动写 `<运行目录>/logs/bwpdiy-<日期时间>-<PID>.log`；exe 取 exe 目录，开发取 cwd，不可写时回退临时目录 `bwpdiy-logs/`。exe 与开发版日志使用本机时间，在线服务器日志文件名与日志行统一使用北京时间。保留最近 10 次并删除超过 7 天的旧日志。
 - root 同时写文件和控制台：文件 DEBUG+，控制台 INFO+；屏蔽 PIL 字节流 DEBUG，uvicorn access 降为 WARNING。控制台仅交互 TTY 给级别标签着色。启动、更新、异常、GUI 操作与本地写入须落日志；正文只记长度。
 - 连续 2h 无 HTTP 操作自动退出；更新检查/进度轮询不计活动。`create_app(idle_timeout=, on_idle=, on_shutdown=)` 支持注入，≤0 关闭空闲终止。
 - 顶栏「退出DIY工具」统一检查未保存状态，`POST /api/shutdown` 记录「手动按钮关闭」并调用回调；退出前清理未引用卡图。

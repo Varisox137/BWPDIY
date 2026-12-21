@@ -13,6 +13,7 @@ def test_semantic_tokenizer_includes_shikigami_and_domain_words():
         "独眼小僧", "受到", "敌方", "式神", "的", "战斗", "伤害",
     ]
     assert tokenize_text("幽魂形态出击")[0] == "幽魂形态"
+    assert "派系" in tokenize_text("改变一个式神派系直到其气绝")
 
 
 def _wrapped_plain(lib, text, width_text="甲乙"):
@@ -574,6 +575,27 @@ def test_semantic_line_break_prefers_complete_words(assets_dir, monkeypatch):
     region = captured["region"]
     anchor_x = region["center"][0] + region.get("center_offset", [0, 0])[0]
     assert all(cx == pytest.approx(anchor_x) for _, cx, _ in fitted[1])
+
+
+def test_smart_dp_prioritizes_earlier_unbroken_line_width(assets_dir):
+    """自欺应先填满不拆词的首行；新生双面不能为填满首行而拆开派系。"""
+    lib = AssetLibrary(assets_dir)
+    region = rect_region(0, 0, 246, 300, font_range=[24, 24])
+    fitted = fit_in_region(
+        "对一个式神造成X点伤害，X为场上未气绝式神的所属派系数量总和的2倍。",
+        region, lib, text_layout="smart")
+    assert fitted is not None
+    assert fitted[0].size == 24
+    assert len(fitted[1]) == 4
+    assert fitted[1][0][0] == "对一个式神造成X点"
+
+    fitted = fit_in_region(
+        "[[瞬发]]。使一个式神变为任一派系，抽一张牌。",
+        region, lib, text_layout="smart")
+    assert fitted is not None
+    plain_lines = [line[0] for line in fitted[1]]
+    assert not any(left.endswith("派") and right.startswith("系")
+                   for left, right in zip(plain_lines, plain_lines[1:]))
 
 
 def test_adjacent_line_balancing_can_extend_earlier_line(assets_dir, monkeypatch):

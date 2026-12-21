@@ -2,7 +2,7 @@
 
 卡牌可选 smart/off（旧 wrap 为 smart 兼容别名）：smart 独立开头纯关键字短句，强制分段内动态规划换行；
 全局优先最大字号，字号逐号递减、不使用二分，20/16/12 及以下分别要求至少 4/5/6 行；同字号先选最少行数，再比较语义断行、断行美观与实际上下留白；
-DP 不比较行宽，同质量结果沿用每行尽量填满的贪心路径；同字号同行数时以领域词典最长匹配的拆词数作为软罚项。
+DP 在同质量候选中从首行起逐行优先不拆领域词、完整子句边界和较大实际行宽，再比较后续行；完全相同则沿用每行尽量填满的贪心路径。
 相邻行实际可见宽度比低于 0.5 时局部双向移动内容；达标候选优先子句标点边界和最少移动，其余行、字号、行数及强制分段不变，不修改布局。
 所有行必须居中；最终按文字与角标各自实际非透明像素检测遮挡，不使用行矩形或组件矩形判定。
 默认竖直位置不可行时，上移可行解优先于缩宽；常规候选均不可行时才额外搜索缩宽方案。off 仅显式分行，可指定字号。
@@ -383,9 +383,10 @@ def _starts_with_closing_punctuation(item):
     return item[0] == "char" and item[1] in _NO_LINE_START
 
 
-def _wrap_path_score(lines, semantic_breaks, aesthetic, word_splits=0):
+def _wrap_path_score(lines, semantic_breaks, aesthetic, word_splits=0,
+                     line_priorities=()):
     penalties = _break_penalties(lines) if aesthetic else (0, 0, 0, 0)
-    return -semantic_breaks, *penalties, word_splits
+    return -semantic_breaks, *penalties, line_priorities, word_splits
 
 
 def _wrap_paragraph_greedy(paragraph, start_y, span_at, lh, y_bottom, font, icon_w,
@@ -461,14 +462,14 @@ def _wrap_paragraph_dp(paragraph, start_y, span_at, lh, y_bottom, font, icon_w,
             widths[key] = _line_width(paragraph[start:end], font, icon_w)
         return widths[key]
 
-    states = {(0, 0): ((), 0, 0, 0, 0, 0, (0, 0, 0, 0, 0))}
+    states = {(0, 0): ((), 0, 0, 0, 0, 0, (), (0, 0, 0, 0, (), 0))}
     max_lines = len(legacy) if legacy is not None else line_slots
     for line_count in range(max_lines):
         for start in range(len(paragraph)):
             current = states.get((start, line_count))
             if current is None:
                 continue
-            path, semantic_breaks, symbol, split, icons, words, _ = current
+            path, semantic_breaks, symbol, split, icons, words, priorities, _ = current
             y = start_y + line_count * lh
             if y + lh / 2 > y_bottom:
                 continue
@@ -494,12 +495,18 @@ def _wrap_paragraph_dp(paragraph, start_y, span_at, lh, y_bottom, font, icon_w,
                     icon_add = following[0] == "icon"
                 word_add = bool(path and start in word_points)
                 next_path = path + ((start, end),)
+                next_priorities = priorities + ((
+                    end < len(paragraph) and end in word_points,
+                    not (paragraph[end - 1][0] == "char"
+                         and paragraph[end - 1][1] in "，。！？；："),
+                    -width),)
                 score = (-(semantic_breaks + semantic), symbol + symbol_add,
-                         split + split_add, icons + icon_add, words + word_add)
+                         split + split_add, icons + icon_add,
+                         next_priorities, words + word_add)
                 next_state = (
                     next_path, semantic_breaks + semantic,
                     symbol + symbol_add, split + split_add, icons + icon_add,
-                    words + word_add, score,
+                    words + word_add, next_priorities, score,
                 )
                 key = (end, line_count + 1)
                 previous = states.get(key)
@@ -523,8 +530,16 @@ def _wrap_paragraph_dp(paragraph, start_y, span_at, lh, y_bottom, font, icon_w,
                 >= _AUTO_BREAK_MIN_FILL * (span_at(start_y + index * lh)[1]
                                            - span_at(start_y + index * lh)[0]))
             for index, (start, end) in enumerate(legacy_path[:-1]))
-        legacy_score = _wrap_path_score(legacy, legacy_semantic, aesthetic, legacy_words)
-        dp_score = _wrap_path_score(lines, semantic_breaks, aesthetic, best_state[5])
+        legacy_priorities = tuple(
+            (end < len(paragraph) and end in word_points,
+             not (paragraph[end - 1][0] == "char"
+                  and paragraph[end - 1][1] in "，。！？；："),
+             -line_width(start, end))
+            for start, end in legacy_path)
+        legacy_score = _wrap_path_score(
+            legacy, legacy_semantic, aesthetic, legacy_words, legacy_priorities)
+        dp_score = _wrap_path_score(
+            lines, semantic_breaks, aesthetic, best_state[5], best_state[6])
         if legacy_score <= dp_score:
             lines = legacy
     return lines

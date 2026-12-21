@@ -1290,7 +1290,7 @@ function buildForm() {
       checkRowC(div, '觉醒', !!formData.evolve, v => {
         formData.evolve = v;
         if (t === '法术' && !v) { delete formData['power+']; delete formData['health+']; }  // 非觉醒法术不可携带数值
-        syncBattleFormField('evolve');
+        resetBattleState();
         afterEdit(true);
       });
     }

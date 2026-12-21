@@ -282,7 +282,8 @@ def _draw_static(canvas, type_layout: dict, card: dict, lib, variant: str):
                              semantic_terms=tuple(
                                  card.get(key) for key in (
                                      "name", "shikigami", "shikigami1", "shikigami2",
-                                     "entity_shikigami") if card.get(key)))
+                                     "entity_shikigami") if card.get(key))
+                             + card.get("_semantic_terms", ()))
     # 数值层最后画：描述文本避让数值（掩膜含数值墨迹），数值压在文本之上
     for elem_name, elem in numbered_elems:
         canvas = render_element(canvas, lib, elem_name, elem, card, ctx,
@@ -352,12 +353,15 @@ def _fill_footer(card: dict) -> None:
 def render_card(card: dict, assets_dir: Path, layout: dict | None = None,
                 crop: bool = True, info: dict | None = None,
                 width: int | None = None, height: int | None = None,
-                _measure_only: bool = False) -> Image.Image:
+                semantic_terms=None, _measure_only: bool = False) -> Image.Image:
     """渲染完整卡面；width/height 按比例原生重排重绘，不缩放默认成品。
 
     无尺寸参数时保持默认紧致输出。双参数比例不一致、非正整数或超像素预算
     抛 ValueError；crop=False 返回对应缩放的完整工作画布。
+    semantic_terms 为本次智能排版额外采用的领域词，不写入卡牌数据。
     """
+    if semantic_terms is not None:
+        card = {**card, "_semantic_terms": tuple(semantic_terms)}
     target_size = None
     factor = 1.0
     if (width is not None or height is not None) and not _measure_only:

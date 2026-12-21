@@ -636,3 +636,20 @@ def test_static_layers_drawing_runs_outside_lock(assets_dir, sample_art, monkeyp
 
     monkeypatch.setattr(pipeline, "render_element", checked)
     render_card(_cached_card(sample_art), assets_dir)
+
+
+def test_render_card_accepts_additional_semantic_terms(assets_dir, sample_art, monkeypatch):
+    from bwpdiy.render import pipeline
+
+    captured = {}
+
+    def capture(canvas, lib, text, region, **kwargs):
+        captured.update(kwargs)
+        return canvas
+
+    monkeypatch.setattr(pipeline, "draw_region", capture)
+    card = make_card(sample_art.parent, "法术", name="词表测试", description="专属灵咒生效。")
+    render_card(card, assets_dir, semantic_terms=("专属灵咒",))
+    assert "专属灵咒" in captured["semantic_terms"]
+    assert "词表测试" in captured["semantic_terms"]
+    assert "_semantic_terms" not in card

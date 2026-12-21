@@ -76,6 +76,24 @@ def _png_response(img: Image.Image, headers: dict | None = None) -> Response:
     return Response(buf.getvalue(), media_type="image/png", headers=headers)
 
 
+def _relevant_mechanism_terms(library_dir: Path, project: str, card: dict) -> tuple[str, ...]:
+    owners = {card.get(key) for key in ("shikigami", "shikigami1", "shikigami2")}
+    if card.get("type") == "式神":
+        owners.add(card.get("name"))
+    terms = []
+    for mechanism in list_mechanisms(library_dir):
+        if mechanism.get("global") is False:
+            if mechanism.get("project") != project:
+                continue
+            owner = mechanism.get("shikigami")
+            if owner and owner not in owners:
+                continue
+        name = mechanism.get("name")
+        if isinstance(name, str) and len(name) > 1:
+            terms.append(name)
+    return tuple(dict.fromkeys(terms))
+
+
 def _validate_layout_payload(request) -> None:
     if not isinstance(request, dict) or not request:
         raise HTTPException(422, "布局为空：拒绝覆盖现有配置")
@@ -530,7 +548,9 @@ def create_app(assets_dir: Path, static_dir: Path | None = None,
                 req_layout = merge_card_layout(base, card_data["layout"])
             info: dict = {}
             # crop=True 紧致原尺寸（预览=导出形状）+ 裁剪原点（布局页覆盖层换算）
-            img = render_card(card_data, assets_dir, layout=req_layout, info=info)
+            img = render_card(
+                card_data, assets_dir, layout=req_layout, info=info,
+                semantic_terms=_relevant_mechanism_terms(library_dir, project, card_data))
         except Exception as e:
             raise HTTPException(422, f"渲染失败: {e}") from e
         ox, oy = info["crop_origin"]

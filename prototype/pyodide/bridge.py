@@ -97,7 +97,8 @@ def browser_render(payload_json):
             if kind == "card":
                 layout = get_type_layout(layouts, card["type"], card.get("frame_variant", "norm"))
                 layout = merge_card_layout(layout, card.get("layout"))
-                img = render_card(card, ASSETS, layout=layout, info=info, width=width)
+                img = render_card(card, ASSETS, layout=layout, info=info, width=width,
+                                  semantic_terms=payload.get("semantic_terms"))
             elif kind == "entity":
                 img = render_entity(card, payload["state"], ASSETS,
                                     layout=layouts["对局式神"], info=info, width=width)

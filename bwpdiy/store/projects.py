@@ -192,6 +192,7 @@ def _group_entries(items: list[tuple[Path, dict | None]], sort_by_id: bool = Fal
         if mechanism_meta and latest_data.get("global") is False:
             entry["global"] = False
             entry["project"] = latest_data.get("project")
+            entry["shikigami"] = latest_data.get("shikigami")
         if include_stats and latest_data.get("type") == "式神":
             entry["power"] = latest_data.get("power")
             entry["health"] = latest_data.get("health")

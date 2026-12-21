@@ -1206,3 +1206,31 @@ assert.strictEqual(JSON.stringify(context.restoreLayouts(changed)), JSON.stringi
     result = subprocess.run([shutil.which("node"), "-e", script, str(PROTOTYPE_DIR / "layout.js")],
                             capture_output=True, text=True, encoding="utf-8", timeout=10)
     assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node 不可用")
+def test_online_semantic_terms_use_relevant_local_mechanisms():
+    script = r"""
+const library = require(process.argv[1]);
+const works = [
+  {project: '任意', state: {tab: 'mechanism', mechanism: {name: '全局机制'}}},
+  {project: '项目', state: {tab: 'mechanism', mechanism: {name: '项目机制', global: false, project: '项目'}}},
+  {project: '项目', state: {tab: 'mechanism', mechanism: {name: '本式神灵咒', global: false, project: '项目', shikigami: '山风'}}},
+  {project: '项目', state: {tab: 'mechanism', mechanism: {name: '他式神灵咒', global: false, project: '项目', shikigami: '饿鬼'}}},
+  {project: '其他', state: {tab: 'mechanism', mechanism: {name: '他项目机制', global: false, project: '其他'}}},
+  {project: '项目', state: {tab: 'card', card: {name: '普通卡牌'}}},
+];
+const expected = ['全局机制', '项目机制', '本式神灵咒'];
+const actual = library.relevantMechanismTerms(works, '项目', {shikigami: '山风'});
+if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(JSON.stringify(actual));
+const assist = library.relevantMechanismTerms(works, '项目', {shikigami1: '山风', shikigami2: '饿鬼'});
+if (assist.length !== 4 || !assist.includes('他式神灵咒')) throw new Error(JSON.stringify(assist));
+"""
+    result = subprocess.run(
+        [shutil.which("node"), "-e", script, str(PROTOTYPE_DIR / "library.js")],
+        capture_output=True, text=True, encoding="utf-8", timeout=10)
+    assert result.returncode == 0, result.stderr
+    app = (PROTOTYPE_DIR / "app.js").read_text(encoding="utf-8")
+    bridge = (PROTOTYPE_DIR / "bridge.py").read_text(encoding="utf-8")
+    assert "relevantMechanismTerms" in app and "semantic_terms" in app
+    assert 'semantic_terms=payload.get("semantic_terms")' in bridge

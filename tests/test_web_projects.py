@@ -777,3 +777,38 @@ def test_battle_preview_temporary_fields_return_png_without_writes(client, proje
     })
     assert countdown_response.status_code == 200
     assert {path: path.read_bytes() for path in paths} == before
+
+
+def test_project_preview_adds_only_relevant_mechanism_terms(client, project, monkeypatch):
+    client.put(f"/api/projects/{project}/cards/另一式神", json=_shikigami_card("另一式神"))
+    client.post("/api/projects", json={"name": "其他项目"})
+
+    def add_mech(name, **owner):
+        response = client.post("/api/mechanisms", json={
+            "name": name, "frame": "invocation", "text": "测试。", **owner})
+        assert response.status_code == 200
+
+    add_mech("全局机制")
+    add_mech("项目机制", **{"global": False, "project": project})
+    add_mech("本式神灵咒", **{"global": False, "project": project, "shikigami": "测试式神"})
+    add_mech("他式神灵咒", **{"global": False, "project": project, "shikigami": "另一式神"})
+    add_mech("他项目机制", **{"global": False, "project": "其他项目"})
+    captured = []
+
+    def capture(card, assets_dir, **kwargs):
+        captured.append(kwargs["semantic_terms"])
+        kwargs["info"]["crop_origin"] = [0, 0]
+        return Image.new("RGBA", (1, 1))
+
+    import bwpdiy.web.app as app_module
+    monkeypatch.setattr(app_module, "render_card", capture)
+    response = client.post(f"/api/projects/{project}/cards/shikigami/preview",
+                           json={"card": _battle_card()})
+    assert response.status_code == 200
+    assert set(captured[-1]) == {"全局机制", "项目机制", "本式神灵咒"}
+
+    assist = {"type": "协战", "name": "协战测试", "rarity": "R",
+              "shikigami1": "测试式神", "shikigami2": "另一式神", "description": "测试。"}
+    assert client.post(f"/api/projects/{project}/cards/shikigami/preview",
+                       json={"card": assist}).status_code == 200
+    assert set(captured[-1]) == {"全局机制", "项目机制", "本式神灵咒", "他式神灵咒"}

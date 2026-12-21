@@ -147,6 +147,17 @@ const draftStore = (() => {
     return {index, works};
   }
 
+  async function mechanismWorks() {
+    const index = await listWorks();
+    const works = [];
+    for (const item of index.works) {
+      if (item.kind !== "mechanism") continue;
+      const work = await get(workKey(item.id));
+      if (work) works.push(work);
+    }
+    return works;
+  }
+
   async function clearWorks() {
     const database = await openDatabase();
     const transaction = database.transaction(STORE_NAME, "readwrite");
@@ -168,6 +179,7 @@ const draftStore = (() => {
     deleteWork,
     importWorks,
     allWorks,
+    mechanismWorks,
     clearWorks,
     saveLayout: value => put(LAYOUT_KEY, value),
     loadLayout: () => get(LAYOUT_KEY),

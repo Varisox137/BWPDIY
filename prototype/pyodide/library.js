@@ -306,7 +306,25 @@ const BWPDiyLibrary = (() => {
     };
   }
 
-  return Object.freeze({workTitle, projectName, blankDraft, newWorkId, makeLibraryBackup, encodeBackup, decodeBackup});
+  function relevantMechanismTerms(works, project, card) {
+    const owners = new Set([card.shikigami, card.shikigami1, card.shikigami2].filter(Boolean));
+    if (card.type === "式神" && card.name) owners.add(card.name);
+    const terms = [];
+    for (const work of works) {
+      if (!work || !work.state || work.state.tab !== "mechanism") continue;
+      const mechanism = work.state.mechanism || {};
+      if (mechanism.global === false) {
+        if (mechanism.project !== project) continue;
+        if (mechanism.shikigami && !owners.has(mechanism.shikigami)) continue;
+      }
+      if (typeof mechanism.name === "string" && mechanism.name.length > 1 &&
+          !terms.includes(mechanism.name)) terms.push(mechanism.name);
+    }
+    return terms;
+  }
+
+  return Object.freeze({workTitle, projectName, blankDraft, newWorkId, relevantMechanismTerms,
+    makeLibraryBackup, encodeBackup, decodeBackup});
 })();
 
 if (typeof module !== "undefined" && module.exports) module.exports = BWPDiyLibrary;
@@ -314,6 +332,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = BWPDiyLibr
 let currentWorkId = "";
 let currentProject = "默认项目";
 let libraryIndex = {schema: 1, current_id: "", works: []};
+let mechanismWorks = [];
 let libraryAvailable = true;
 let libraryBusy = false;
 let blankUiState = null;
@@ -375,6 +394,9 @@ async function persistCurrentWork(draft) {
   draft.project = currentProject;
   draft.layouts = null;
   libraryIndex = await draftStore.saveWork(currentWorkId, draft, workMeta(draft));
+  if (draft.state.tab === "mechanism") {
+    mechanismWorks = [...mechanismWorks.filter(work => work.id !== currentWorkId), draft];
+  }
   refreshWorkList();
 }
 
@@ -464,6 +486,9 @@ async function createWork(kind) {
 async function persistCurrentWorkForNew(id, draft) {
   draft.id = id;
   libraryIndex = await draftStore.saveWork(id, draft, workMeta(draft));
+  if (draft.state.tab === "mechanism") {
+    mechanismWorks = [...mechanismWorks.filter(work => work.id !== id), draft];
+  }
 }
 
 async function deleteCurrentWork() {
@@ -472,7 +497,9 @@ async function deleteCurrentWork() {
   updateLibraryBusy(true);
   try {
     await saveDraftNow();
-    libraryIndex = await draftStore.deleteWork(currentWorkId);
+    const deletedId = currentWorkId;
+    libraryIndex = await draftStore.deleteWork(deletedId);
+    mechanismWorks = mechanismWorks.filter(work => work.id !== deletedId);
     if (libraryIndex.current_id) {
       const draft = await draftStore.loadWork(libraryIndex.current_id);
       await activateWork(libraryIndex.current_id, draft);
@@ -584,6 +611,7 @@ async function importBackupFile(file) {
       catch (rollbackError) { log(`导入回滚失败：${rollbackError.message}`, true); }
       throw error;
     }
+    mechanismWorks = await draftStore.mechanismWorks();
     await activateWork(selected, entries[0].draft);
     draftStatus.textContent = `已导入 ${entries.length} 部作品；原有作品未删除`;
     log(draftStatus.textContent);
@@ -648,6 +676,7 @@ async function initializeLibrary() {
       await draftStore.clearLegacy();
       libraryIndex = await draftStore.listWorks();
     }
+    mechanismWorks = await draftStore.mechanismWorks();
     const id = libraryIndex.current_id || libraryIndex.works[0].id;
     const draft = await draftStore.loadWork(id);
     if (!draft) throw new Error("当前作品记录缺失");

@@ -437,6 +437,8 @@ function renderPayload(kind, interactive = false) {
   card.entity_art = Object.fromEntries(Object.entries(state.entity_art).map(
     ([key, value]) => [key, Number(value || (key === "scale" ? 1 : 0))]));
   return {kind, card, state: entity,
+    semantic_terms: kind === "card" ?
+      BWPDiyLibrary.relevantMechanismTerms(mechanismWorks, currentProject, state.card) : [],
     artwork: Object.fromEntries(Object.entries(state.artwork).map(([key, value]) => [key, Number(value || (key === "scale" ? 1 : 0))])),
     portrait, artwork_path: artworkPath, width, layouts: globalLayouts};
 }

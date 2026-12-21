@@ -64,6 +64,8 @@ def test_validate_entity_state_defaults_and_discards_unknown_keys():
         "countdown": None,
         "defeated_countdown": None,
         "art_scale": 1.0,
+        "art_offset_x": 0,
+        "art_offset_y": 0,
         "power_color": None,
         "health_color": None,
         "combat_power_color": None,
@@ -100,6 +102,8 @@ def test_entity_rejects_invalid_frame_variant(value):
     ("art_scale", 0), ("art_scale", -1),
     ("art_scale", math.nan), ("art_scale", math.inf),
     ("art_scale", "2"),
+    ("art_offset_x", True), ("art_offset_y", "2"),
+    ("art_offset_x", math.inf), ("art_offset_y", 4097),
 ])
 def test_validate_entity_state_rejects_invalid_values(field, value):
     with pytest.raises(ValueError):
@@ -521,18 +525,16 @@ def test_entity_art_scale_replaces_source_scale_and_maps_offsets(
     args, kwargs = calls[-1]
     inner_size = args[1]
     assert args[2] == 128 * inner_size[0] / 512
-    badge_bias = (_DEFAULT_LAYOUT["elements"]["power"]["icon_size"]
-                  + _DEFAULT_LAYOUT["elements"]["health"]["icon_size"]) / 4
-    assert args[3] == -64 * inner_size[0] / 512 - badge_bias
+    base_y = -64 * inner_size[0] / 512 - inner_size[1] * 0.02
+    assert args[3] == base_y
     assert args[4] == 2
     assert kwargs["cover_base"] is not None
 
-    layout = deepcopy(_DEFAULT_LAYOUT)
-    layout["elements"]["power"]["icon_size"] = 40
-    layout["elements"]["health"]["icon_size"] = 20
-    render_entity(card, {"art_scale": 2}, assets_dir, layout=layout, crop=False)
+    render_entity(card, {"art_scale": 2, "art_offset_x": 7, "art_offset_y": -3},
+                  assets_dir, crop=False)
     args, _ = calls[-1]
-    assert args[3] == -64 * inner_size[0] / 512 - 15
+    assert args[2] == 128 * inner_size[0] / 512 + 7
+    assert args[3] == base_y - 3
 
     card["artwork"]["images"][0]["scale"] = 1
     unscaled = render_entity(card, {"art_scale": 2}, assets_dir, crop=False)
@@ -642,7 +644,7 @@ def test_entity_frame_window_correction(assets_dir, sample_art, monkeypatch):
     layout["art_window"]["offset_y"] = 2
     render_entity(card, {}, assets_dir, layout=layout)
     assert captured["target"] == (84, 132)
-    assert captured["y"] == 8 * 84 / 512 + (256 - 169.5) * 84 / 512 + 2 - 16.5
+    assert captured["y"] == 8 * 84 / 512 + (256 - 169.5) * 84 / 512 + 2 - 132 * 0.02
 
 
 def test_entity_custom_window_without_frame_correction(assets_dir, sample_art, monkeypatch):
@@ -667,7 +669,7 @@ def test_entity_custom_window_without_frame_correction(assets_dir, sample_art, m
     }
     render_entity(card, {}, assets_dir, layout=layout)
     assert captured == {"target": (60, 100), "x": 12 * 60 / 512,
-                        "y": 8 * 60 / 512 - 3 - 16.5}
+                        "y": 8 * 60 / 512 - 3 - 100 * 0.02}
 
 
 @pytest.mark.parametrize("code,variant", [

@@ -173,7 +173,7 @@ function updateLayoutNavtab() {
 }
 
 // ================= 顶栏扩展选项（localStorage 持久化） =================
-// 扩展功能（marker）：制作页临时状态 + N 稀有度 + 式神等级 + 派系/内嵌派系样式；
+// 扩展功能（marker）：制作页临时状态与小卡 XY 偏移 + N 稀有度 + 式神等级 + 派系/内嵌派系样式；
 // 取消勾选只隐藏控件，已写进卡牌/机制的数据不回退、渲染照常生效
 const EXT_KEY = 'bwpdiy_ext_options';
 const extOptions = {layout: false, marker: false};

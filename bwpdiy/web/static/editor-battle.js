@@ -55,7 +55,7 @@ function makeEntityState(card) {
   const state = {level, level_color: color,
     frame_variant: FRAME_VARIANT_VALUES.has(card.frame_variant) ? card.frame_variant : 'norm',
     power, health, combat_power: 0, shield: 0, energy: null, countdown: null,
-    defeated_countdown: null, art_scale: 1};
+    defeated_countdown: null, art_scale: 1, art_offset_x: 0, art_offset_y: 0};
   for (const field of ['power', 'health', 'combat_power', 'shield']) {
     const key = `${field}_color`;
     state[key] = STAT_VALUE_COLOR_VALUES.has(card[key]) ? card[key] : null;
@@ -126,8 +126,10 @@ function leaveBattlePreview() {
   }
   document.getElementById('b-error').textContent = '';
   const button = document.getElementById('b-btn-export');
-  button.disabled = true;
-  button.style.display = 'none';
+  if (button) {
+    button.disabled = true;
+    button.style.display = 'none';
+  }
   buildBattleForm();
   syncSubpreviews();
 }
@@ -338,14 +340,18 @@ function scheduleBattlePreview() {
     const img = document.getElementById('b-preview');
     img.style.display = 'none';
     const button = document.getElementById('b-btn-export');
-    button.disabled = true;
-    button.style.display = 'none';
+    if (button) {
+      button.disabled = true;
+      button.style.display = 'none';
+    }
     syncSubpreviews();
     return;
   }
   const button = document.getElementById('b-btn-export');
-  button.disabled = false;
-  button.style.display = '';
+  if (button) {
+    button.disabled = false;
+    button.style.display = '';
+  }
   battlePreviewTimer = setTimeout(() => {
     battlePreviewTimer = null;
     return battlePreview();
@@ -440,7 +446,6 @@ async function exportBattlePreview() {
   }
 }
 
-document.getElementById('b-btn-export').onclick = exportBattlePreview;
 document.getElementById('b-btn-reset').onclick = () => {
   resetBattleState();
   scheduleCardPreview();

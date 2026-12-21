@@ -1000,8 +1000,9 @@ const source = {{type: '法术', evolve: true, shikigami: '基础式神', 'power
 const state = makeEntityState(source);
 battleEntityState = state;
 assert.deepStrictEqual([state.level, state.level_color, state.frame_variant, state.power, state.health,
-                        state.combat_power, state.shield, state.art_scale],
-                       [2, 'cyan', 'red', 5, 3, 0, 0, 1]);
+                        state.combat_power, state.shield, state.art_scale,
+                        state.art_offset_x, state.art_offset_y],
+                       [2, 'cyan', 'red', 5, 3, 0, 0, 1, 0, 0]);
 assert.strictEqual(state.power_color, 'green');
 assert.strictEqual(state.energy, null);
 assert.strictEqual(state.countdown, null);
@@ -1025,6 +1026,8 @@ assert.deepStrictEqual([capped.power, capped.health], [9999999999, 9999999999]);
 assert.strictEqual(makeEntityState({{type: '式神', level: 0}}).level, 0);
 setBattleEntityField('power', 4);
 assert(state.power === 4 && cDirty === false && scheduled === 1);
+setBattleEntityField('art_offset_x', 4);
+assert(state.art_offset_x === 4 && cDirty === false && scheduled === 2);
 assert(source.power === -2 && source['power+'] === 2);
 console.log('OK');
 """
@@ -1077,9 +1080,9 @@ def test_mouse_preview_frames_coalesce_latest_and_stay_independent(tmp_path):
     """鼠标编辑按通道合并到动画帧，执行时读取最新值且不取消其他通道。"""
     script = _script()
     functions = "\n".join(_extract_js(script, decl) for decl in (
-        "const mousePreviewFrames = {art: 0, portrait: 0}",
-        "const mousePreviewBusy = {art: false, portrait: false}",
-        "const mousePreviewQueued = {art: false, portrait: false}",
+        "const mousePreviewFrames = {art: 0, portrait: 0, entity: 0}",
+        "const mousePreviewBusy = {art: false, portrait: false, entity: false}",
+        "const mousePreviewQueued = {art: false, portrait: false, entity: false}",
         "function scheduleMousePreview(channel)",
         "function flushMousePreview(channel)",
         "function afterMouseEdit(channel)",
@@ -1087,6 +1090,7 @@ def test_mouse_preview_frames_coalesce_latest_and_stay_independent(tmp_path):
     driver = f"""
 const assert = require('node:assert');
 let formData = {{type: '式神', artwork: {{images: [{{offset_x: 0}}]}}}};
+let battleEntityState = {{art_offset_x: 0}};
 let cDirty = false, notes = 0;
 let cPreviewTimer = null;
 const previews = [];
@@ -1101,6 +1105,7 @@ function cPreviewForm(withPortrait) {{
   previews.push({{channel: 'art', x: formData.artwork.images[0].offset_x, withPortrait}});
 }}
 function cPreviewPortrait(withForm) {{ previews.push({{channel: 'portrait', withForm}}); }}
+function battlePreview() {{ previews.push({{channel: 'entity', x: battleEntityState.art_offset_x}}); }}
 let nextFrame = 0;
 const frames = new Map();
 function requestAnimationFrame(fn) {{ const id = ++nextFrame; frames.set(id, fn); return id; }}
@@ -1126,6 +1131,12 @@ flushMousePreview('portrait');
 assert.strictEqual(frames.size, 1);
 assert(frames.has(artFrame));
 assert.deepStrictEqual(previews[1], {{channel: 'portrait', withForm: true}});
+battleEntityState.art_offset_x = 9;
+const entityDirty = cDirty, entityNotes = notes;
+afterMouseEdit('entity');
+assert(cDirty === entityDirty && notes === entityNotes);
+runFrame(mousePreviewFrames.entity);
+assert.deepStrictEqual(previews[2], {{channel: 'entity', x: 9}});
 console.log('OK');
 """
     _run_node(tmp_path, driver)
@@ -1332,6 +1343,7 @@ function validateCardJS() {{ return []; }}
 function ensureBattleState() {{}}
 function scheduleBattlePreview() {{}}
 function battleRenderCard() {{ return formData; }}
+function battleStyles(card) {{ return ['card']; }}
 function undoAll() {{}}
 function undoLast() {{}}
 function openExport() {{}}

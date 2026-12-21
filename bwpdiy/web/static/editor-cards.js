@@ -928,15 +928,14 @@ async function cPreviewPortrait(withForm) {
   if (prev) URL.revokeObjectURL(prev);
 }
 
-// ---- 卡图/头像/幻境小图鼠标操作（布局 tab 画布交互在 #l-preview 上，不受影响）----
-// 左键拖拽=偏移（拖拽方向=图片移动方向）、滚轮=缩放（上滚放大每档 ×1.05，下滚 ÷1.05）、
-// 右键按住+滚轮=旋转（每档 ±3°，正角度顺时针，与 artRow 数值口径一致）；
-// 数值双向同步右侧输入框（artRow 输入框按 id 回写）；撤回栈与脏标记同 afterEdit 口径，
+// ---- 卡图/头像/幻境小图/对局小卡鼠标操作（布局 tab 画布交互在 #l-preview 上，不受影响）----
+// 左键拖拽=偏移（拖拽方向=图片移动方向）；大卡/头像支持滚轮缩放、右键按住+滚轮旋转，
+// 对局小卡仅拖拽偏移。数值双向同步右侧输入框；大卡/头像计入撤回并置脏，小卡保持临时状态。
 // 预览按通道合并到动画帧，在途期间只留最新待办、不排队回放
 // 机制编辑态或不支持小图的卡牌不响应；缺省图（<id 或卡名>.png）同样可调
-const mousePreviewFrames = {art: 0, portrait: 0};
-const mousePreviewBusy = {art: false, portrait: false};
-const mousePreviewQueued = {art: false, portrait: false};
+const mousePreviewFrames = {art: 0, portrait: 0, entity: 0};
+const mousePreviewBusy = {art: false, portrait: false, entity: false};
+const mousePreviewQueued = {art: false, portrait: false, entity: false};
 function scheduleMousePreview(channel) {
   if (mousePreviewFrames[channel]) return;
   mousePreviewFrames[channel] = requestAnimationFrame(() => {
@@ -954,7 +953,8 @@ function flushMousePreview(channel) {
     return;
   }
   mousePreviewBusy[channel] = true;
-  const request = channel === 'art' ? cPreviewForm(false) : cPreviewPortrait(true);
+  const request = channel === 'art' ? cPreviewForm(false)
+    : channel === 'portrait' ? cPreviewPortrait(true) : battlePreview();
   Promise.resolve(request).catch(e => console.error('鼠标预览失败', e)).finally(() => {
     mousePreviewBusy[channel] = false;
     if (!mousePreviewQueued[channel]) return;
@@ -963,6 +963,10 @@ function flushMousePreview(channel) {
   });
 }
 function afterMouseEdit(channel) {
+  if (channel === 'entity') {
+    scheduleMousePreview(channel);
+    return;
+  }
   noteEdit();
   cDirty = true;
   const d = document.getElementById('c-dirty');
@@ -988,22 +992,27 @@ function ensureArtFirst(data = formData) {
 function artMouseChannel(img) {
   if (!formData || curMech) return null;
   const art = formData.artwork && Array.isArray(formData.artwork.images) ? formData.artwork.images[0] : null;
-  const isPortrait = img === cPortraitImg;
+  const isEntity = img.id === 'b-preview';
+  const isPortrait = !isEntity && img === cPortraitImg;
+  if (isEntity && (!battleEnabled() || !battleEntityState)) return null;
   if (isPortrait && !portraitEligible(formData)) return null;
+  const channel = isEntity ? 'entity' : isPortrait ? 'portrait' : 'art';
   const get = k => {
+    if (isEntity) return battleEntityState[`art_${k}`] ?? 0;
     const src = isPortrait
       ? (formData.portrait && typeof formData.portrait === 'object' ? formData.portrait : {})
       : (art || {});
     return src[k] ?? (k === 'scale' ? 1 : 0);
   };
   const set = (k, v) => {
-    if (isPortrait) formData.portrait = {...(formData.portrait || {}), [k]: v};
+    if (isEntity) battleEntityState[`art_${k}`] = v;
+    else if (isPortrait) formData.portrait = {...(formData.portrait || {}), [k]: v};
     else ensureArtFirst()[k] = v;
-    const inp = document.getElementById(`${isPortrait ? 'portrait' : 'art'}-${k}`);
+    const inp = document.getElementById(`${channel}-${k}`);
     if (inp) { inp.value = v; inp._cur = v; }  // 回写输入框（_cur 为手动提交的回退基准）
-    afterMouseEdit(isPortrait ? 'portrait' : 'art');
+    afterMouseEdit(channel);
   };
-  return {get, set};
+  return {get, set, channel, wheel: !isEntity};
 }
 function bindArtMouse(img) {
   let dragStart = null, dragMoved = false;
@@ -1013,7 +1022,8 @@ function bindArtMouse(img) {
     if (!ch) return;
     ev.preventDefault();  // 阻止图片原生拖拽/选中
     dragMoved = false;
-    dragStart = {x: ev.clientX, y: ev.clientY, ox: ch.get('offset_x'), oy: ch.get('offset_y')};
+    dragStart = {x: ev.clientX, y: ev.clientY, ox: ch.get('offset_x'), oy: ch.get('offset_y'),
+      channel: ch.channel};
   });
   window.addEventListener('mousemove', ev => {
     if (!dragStart) return;
@@ -1029,15 +1039,15 @@ function bindArtMouse(img) {
   window.addEventListener('mouseup', () => {
     if (!dragStart) return;
     const moved = dragMoved;
+    const channel = dragStart.channel;
     dragStart = null;
     dragMoved = false;
     if (!moved) return;
-    const channel = img === cPortraitImg ? 'portrait' : 'art';
     flushMousePreview(channel);
   });
   img.addEventListener('wheel', ev => {
     const ch = artMouseChannel(img);
-    if (!ch) return;
+    if (!ch || !ch.wheel) return;
     ev.preventDefault();  // 阻止页面滚动
     if (ev.buttons & 2) {  // 右键按住 + 滚轮 = 旋转
       ch.set('rotate', Math.round(ch.get('rotate')) + (ev.deltaY < 0 ? 3 : -3));
@@ -1052,6 +1062,7 @@ function bindArtMouse(img) {
 }
 bindArtMouse(cPreviewImg);
 bindArtMouse(cPortraitImg);
+bindArtMouse(document.getElementById('b-preview'));
 
 // 使用说明弹窗：开/关（点遮罩空白处同样关闭）
 const helpModal = document.getElementById('help-modal');
@@ -1316,6 +1327,13 @@ function buildForm() {
     row.appendChild(defaultStyleSelect('inline'));
   }
   if (!inTutorial && extOptions.marker) textLayoutRow(advanced);
+  if (!inTutorial && extOptions.marker && battleStyles(formData).includes('entity')) {
+    ensureBattleState();
+    battleNumberRow(advanced, '小卡偏移X', battleEntityState.art_offset_x,
+      value => setBattleEntityField('art_offset_x', value), -4096, 'entity-offset_x', false, 4096);
+    battleNumberRow(advanced, '小卡偏移Y', battleEntityState.art_offset_y,
+      value => setBattleEntityField('art_offset_y', value), -4096, 'entity-offset_y', false, 4096);
+  }
   const l = document.createElement('label');
   l.textContent = '描述 ';
   const ta = document.createElement('textarea');
@@ -1467,18 +1485,32 @@ function buildForm() {
   expBtn.style.marginLeft = '6px';
   expBtn.onclick = openExport;
   row.appendChild(btn); row.appendChild(expBtn);
-  if (!inTutorial && portraitEligible(formData)) {
-    const expP = document.createElement('button');
-    expP.textContent = formData.type === '幻境' ? '导出小图' : '导出头像';
-    expP.style.marginLeft = '6px';
-    expP.onclick = exportPortrait;
-    row.appendChild(expP);
-  }
   const dirty = document.createElement('span');
   dirty.id = 'c-dirty';
   dirty.textContent = cDirty ? '● 未保存' : '';
   row.appendChild(dirty);
   div.appendChild(row);
+  const subRow = document.createElement('div');
+  subRow.id = 'c-export-subpreviews';
+  subRow.style.marginTop = '6px';
+  if (!inTutorial && portraitEligible(formData)) {
+    const expP = document.createElement('button');
+    expP.id = 'c-export-portrait';
+    expP.textContent = formData.type === '幻境' ? '导出小图' : '导出头像';
+    expP.onclick = exportPortrait;
+    subRow.appendChild(expP);
+  }
+  if (!inTutorial && battleStyles(formData).includes('entity')) {
+    const expB = document.createElement('button');
+    expB.id = 'b-btn-export';
+    expB.textContent = '导出小卡';
+    expB.disabled = !battleEnabled() || !battleEntityState;
+    expB.style.display = battleEnabled() && battleEntityState ? '' : 'none';
+    if (subRow.children.length) expB.style.marginLeft = '6px';
+    expB.onclick = exportBattlePreview;
+    subRow.appendChild(expB);
+  }
+  if (subRow.children.length) div.appendChild(subRow);
   const errs = document.createElement('div');
   errs.id = 'c-form-errors';
   div.appendChild(errs);

@@ -193,7 +193,7 @@ def test_schema2_normalizes_online_ui_fields(source_library: Path, tmp_path: Pat
     restored_battle = load_card(target, "测试项目", groups["cards"][0]["stem"])
     assert restored_shiki["version_date"] == "20261220"
     assert restored_shiki["power"] == 3 and restored_shiki["health"] == 4
-    assert restored_shiki["faction_style"] == 2 and "level" not in restored_shiki
+    assert "faction_style" not in restored_shiki and "level" not in restored_shiki
     assert "shikigami1" not in restored_shiki and "shikigami2" not in restored_shiki
     assert "inline_faction_style" not in restored_shiki
     assert restored_battle["version_date"] == "20261221" and restored_battle["level"] == 2

@@ -58,7 +58,7 @@
 | 版本日期 | 卡牌/机制 `version_date=YYYYMMDD`；卡牌按 id+name、机制按 name 归组，卡牌同组共享 layout/artwork/portrait/entity_art；新版本文件名 `基础stem@日期` |
 | 引擎段 | 与 BWPro 对齐的卡牌字段；level/rarity 可缺省表示无等级/无稀有度，协战所属为 shikigami1/2，衍生物式神用 shikigami；衍生牌在新建时用 token 选定并默认无稀有度 |
 | 渲染段 | `artwork.images[]={path,offset_x,offset_y,scale,rotate}`，均可缺省；path 缺省为 `<id 或卡名>.png`。主要式神与幻境另有 portrait；小卡有 entity_art；单卡另有稀疏 layout |
-| 布局配置 | 统一读写 `$HOME/.bwpdiy/layout.json`；六类型按类型 × 框品解耦，单卡再稀疏覆盖。对局式神、幻境小图与机制为独立段，不参与六类型传播；布局页两类小卡均 2 倍显示 |
+| 布局配置 | 统一读写 `$HOME/.bwpdiy/layout.json`；保存递归省略包内固定默认值，读取补齐。六类型按类型 × 框品解耦，框品保存相对当前常规框的增量，单卡再稀疏覆盖。对局式神、幻境小图与机制为独立段，不参与六类型传播；布局页两类小卡均 2 倍显示 |
 | 扩展选项 | 「手动调整布局」控制布局页与单卡布局入口；「扩展功能」控制制作页对局临时状态、N/无稀有度、无等级、派系/内嵌派系样式及主要式神头像/幻境小图控件。关闭只隐藏控件，不清值；派系“默认样式”偏好仅存浏览器并用于新建作品 |
 
 ## 机制

@@ -231,10 +231,14 @@ def test_put_layout_rejects_invalid_frame_variants(client, assets_dir, card_type
 
 
 def test_put_layout_partial_types(client, assets_dir):
-    """允许只保存部分类型；独立段缺失时 load_layouts 从包内默认补齐。"""
-    r = client.put("/api/layout", json={"战斗": client.get("/api/layout").json()["战斗"]})
+    """允许只提交部分类型；固定默认值不落盘，读取时从包内默认完整补齐。"""
+    before = client.get("/api/layout").json()
+    r = client.put("/api/layout", json={"战斗": before["战斗"]})
     assert r.status_code == 200 and r.json()["ok"]
-    assert list(client.get("/api/layout").json()) == ["战斗", "对局式神", "幻境小图", "机制"]
+    assert list(client.get("/api/layout").json()) == list(before)
+    raw = json.loads((Path.home() / ".bwpdiy" / "layout.json").read_text(encoding="utf-8"))
+    assert raw == {}
+    assert client.get("/api/layout").json() == before
 
 
 def test_put_layout_entity_section(client, assets_dir):
@@ -975,6 +979,7 @@ def test_entity_art_is_persistent_but_stats_stay_temporary(tmp_path):
     functions = "\n".join(_extract_js(script, decl) for decl in (
         "function battleStyles(card)",
         "function makeEntityState(card)",
+        "function syncBattleFormField(key)",
         "function setBattleEntityField(key, value)",
     ))
     driver = f"""
@@ -985,7 +990,7 @@ const FRAME_VARIANT_VALUES = new Set(['norm', 'blue', 'black', 'red']);
 const STAT_VALUE_COLOR_VALUES = new Set(['red', 'green', 'purple']);
 const cards = {{shikigami: [{{name: '基础式神', power: 3, health: 4}},
   {{name: '极值式神', power: 9999999999, health: 9999999999}}], cards: []}};
-let battleEntityState = null;
+let battleEntityState = null, battleCardState = null;
 let cDirty = false;
 let scheduled = 0, artEdits = 0;
 function scheduleBattlePreview() {{ scheduled++; }}
@@ -1034,6 +1039,12 @@ assert(state.art_offset_x === 8 && formData.entity_art.offset_x === 8);
 assert(cDirty === true && artEdits === 1 && scheduled === 1);
 setBattleEntityField('art_rotate', -20);
 assert(formData.entity_art.rotate === -20 && state.art_rotate === -20 && artEdits === 2);
+formData.frame_variant = 'blue';
+syncBattleFormField('frame_variant');
+assert.strictEqual(state.frame_variant, 'blue');
+delete formData.frame_variant;
+syncBattleFormField('frame_variant');
+assert.strictEqual(state.frame_variant, 'norm');
 assert(source.power === -2 && source['power+'] === 2);
 console.log('OK');
 """

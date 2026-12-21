@@ -26,6 +26,7 @@ GUI 等级下拉 0 = 删 level 键）；rarity 全类型可缺省（缺省 = 无
 
 from __future__ import annotations
 
+import copy
 import datetime
 import math
 import re
@@ -364,3 +365,68 @@ def _validate_artwork(artwork) -> list[str]:
         if "scale" in item and (not _is_num(item["scale"]) or item["scale"] <= 0):
             errors.append(f"字段 artwork.images[{i}].scale：必须是正数")
     return errors
+
+
+_CARD_FIXED_DEFAULTS = {
+    "frame_variant": "norm",
+    "level_color": "yellow",
+    "faction_style": 2,
+    "inline_faction_style": 1,
+}
+
+
+def _prune_transform(data: dict, default_scale=1, default_path=None) -> None:
+    for key in ("offset_x", "offset_y", "rotate"):
+        if data.get(key) == 0:
+            data.pop(key, None)
+    if data.get("scale") == default_scale:
+        data.pop("scale", None)
+    if data.get("frame") is True:
+        data.pop("frame", None)
+    if default_path is not None and data.get("path") == default_path:
+        data.pop("path", None)
+
+
+def prune_card_defaults(data: dict) -> dict:
+    """返回只保留非固定默认渲染配置的副本，不删除卡牌内容或动态布局覆盖。"""
+    data = copy.deepcopy(data)
+    for field, default in _CARD_FIXED_DEFAULTS.items():
+        if data.get(field) == default:
+            data.pop(field, None)
+    if data.get("text_layout") in ("smart", "wrap"):
+        data.pop("text_layout", None)
+    if data.get("text_layout") != "off":
+        data.pop("text_font_size", None)
+    for field in ("evolve", "duo_frame", "token"):
+        if data.get(field) is False:
+            data.pop(field, None)
+    artwork = data.get("artwork")
+    refs = artwork.get("images") if isinstance(artwork, dict) else None
+    if isinstance(refs, list):
+        default_path = f"{data.get('id') or data.get('name')}.png"
+        for ref in refs:
+            if isinstance(ref, dict):
+                _prune_transform(ref, default_path=default_path)
+        if not refs or (len(refs) == 1 and not refs[0]):
+            data.pop("artwork", None)
+    if isinstance(data.get("portrait"), dict):
+        _prune_transform(data["portrait"], 2 if data.get("type") == "幻境" else 1)
+        if not data["portrait"]:
+            data.pop("portrait")
+    if isinstance(data.get("entity_art"), dict):
+        _prune_transform(data["entity_art"])
+        if not data["entity_art"]:
+            data.pop("entity_art")
+    return data
+
+
+def prune_mechanism_defaults(data: dict) -> dict:
+    """机制固定默认值省略；chars_per_line 的显式值保留，缺省才是跟随布局。"""
+    data = copy.deepcopy(data)
+    if data.get("global") is True:
+        data.pop("global", None)
+    if data.get("inline_faction_style") == 1:
+        data.pop("inline_faction_style", None)
+    if data.get("badge") in (None, ""):
+        data.pop("badge", None)
+    return data

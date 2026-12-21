@@ -1058,8 +1058,13 @@ def test_inline_faction_style_store_round_trip(lib, style):
     create_project(lib, "山风")
     save_card(lib, "山风", "斩", {**FIGHT, "shikigami": "", "inline_faction_style": style})
     save_mechanism(lib, "蛊蚀", {**MECH, "inline_faction_style": style})
-    assert load_card(lib, "山风", "斩")["inline_faction_style"] == style
-    assert load_mechanism(lib, "蛊蚀")["inline_faction_style"] == style
+    card = load_card(lib, "山风", "斩")
+    mechanism = load_mechanism(lib, "蛊蚀")
+    if style == 1:
+        assert "inline_faction_style" not in card and "inline_faction_style" not in mechanism
+    else:
+        assert card["inline_faction_style"] == style
+        assert mechanism["inline_faction_style"] == style
 
 
 @pytest.mark.parametrize("style", [0, 4, True])
@@ -1324,6 +1329,49 @@ def test_save_propagates_shared_layout_and_artwork(lib):
         assert field not in new
 
 
+def test_save_prunes_fixed_default_configuration(lib):
+    """固定默认值不落盘；卡牌内容字段与动态布局覆盖不按其界面缺省误删。"""
+    import bwpdiy.store as store
+
+    create_project(lib, "项目", "051")
+    card = {**SHIKIGAMI, "id": "105101", "power": 0, "health": 0,
+            "frame_variant": "norm", "level_color": "yellow", "faction_style": 2,
+            "inline_faction_style": 1, "text_layout": "smart", "text_font_size": 24,
+            "artwork": {"images": [{"path": "105101.png", "offset_x": 0,
+                                    "offset_y": 0, "scale": 1, "rotate": 0}]},
+            "portrait": {"offset_x": 0, "offset_y": 0, "scale": 1,
+                         "rotate": 0, "frame": True},
+            "entity_art": {"offset_x": 0, "offset_y": 0, "scale": 1, "rotate": 0}}
+    save_card(lib, "项目", "式神", card)
+    saved = load_card(lib, "项目", "式神")
+    for field in ("frame_variant", "level_color", "faction_style", "inline_faction_style",
+                  "text_layout", "text_font_size", "artwork", "portrait", "entity_art"):
+        assert field not in saved
+    assert saved["power"] == 0 and saved["health"] == 0
+
+    store.save_project_id(lib, "项目", "051", "")
+    project_path = lib / "项目" / "project.yaml"
+    assert yaml.safe_load(project_path.read_text(encoding="utf-8")) == {"id": "051"}
+    save_mechanism(lib, "机制", {"name": "机制", "frame": "skill", "text": "",
+                                 "global": True, "inline_faction_style": 1,
+                                 "badge": None, "chars_per_line": 12})
+    raw_mech = yaml.safe_load((lib / "mechanisms" / "机制.yaml").read_text(encoding="utf-8"))
+    for field in ("global", "inline_faction_style", "badge"):
+        assert field not in raw_mech
+    assert raw_mech["chars_per_line"] == 12  # 缺省按布局计算，12 是显式覆盖而非固定默认值
+
+
+def test_field_portrait_default_scale_is_contextual(lib):
+    create_project(lib, "项目", "051")
+    base = {**FIELD, "shikigami": ""}
+    save_card(lib, "项目", "默认小图", {**base, "name": "默认小图", "id": "19999999",
+                                      "portrait": {"scale": 2, "offset_x": 0, "frame": True}})
+    save_card(lib, "项目", "自定义小图", {**base, "name": "自定义小图", "id": "19999998",
+                                       "portrait": {"scale": 1, "offset_y": 0}})
+    assert "portrait" not in load_card(lib, "项目", "默认小图")
+    assert load_card(lib, "项目", "自定义小图")["portrait"] == {"scale": 1}
+
+
 def test_field_accepts_independent_portrait_schema():
     assert validate_card({**FIELD, "portrait": {"offset_x": 4, "scale": 1.2}}) == []
     assert any("portrait" in error for error in validate_card(
@@ -1413,7 +1461,7 @@ def test_mechanism_scope_is_shared_across_versions(lib):
     save_mechanism(lib, "蛊蚀@20260201",
                    {**MECH, "version_date": "20260201", "global": True})
     old = load_mechanism(lib, "蛊蚀")
-    assert old["global"] is True and "project" not in old
+    assert old.get("global", True) is True and "project" not in old
 
 
 def test_blank_mechanism_date_is_saved_as_compact_yyyymmdd(lib):

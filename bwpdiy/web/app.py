@@ -30,7 +30,7 @@ from bwpdiy.render.entity import (
     entity_eligible, render_entity, validate_entity_layout, validate_entity_state)
 from bwpdiy.render.layout import (
     FRAME_LAYOUT_TYPES, FRAME_LAYOUT_VARIANTS,
-    get_type_layout, load_layouts, merge_card_layout)
+    get_type_layout, load_layouts, merge_card_layout, sparse_layouts)
 from bwpdiy.render.mech import MECH_FRAMES, render_mechanism
 from bwpdiy.render.pipeline import ARTWORK_MAX_PIXELS, TYPE_FRAME_CODE, render_card
 from bwpdiy.resources import default_library_dir, layout_config_path
@@ -219,7 +219,7 @@ def create_app(assets_dir: Path, static_dir: Path | None = None,
     @app.put("/api/layout")
     async def put_layout(request: dict):
         _validate_layout_payload(request)
-        _write_layout(layout_config_path(assets_dir), request)
+        _write_layout(layout_config_path(assets_dir), sparse_layouts(request))
         return {"ok": True}
 
     boot_id = int(time.time())  # 本次服务启动标识：前端据此只在启动后自动开一次「最近更新」

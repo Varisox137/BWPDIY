@@ -17,6 +17,8 @@ FRAME_LAYOUT_VARIANTS = ("blue", "black", "red")
 
 def _fill_entity_defaults(entity: dict, default: dict) -> None:
     for key, value in default.items():
+        if key == "frame_variants":
+            continue  # 用户配置的框品始终相对其常规框，不混入包内另一套框品覆盖
         if key not in entity:
             entity[key] = copy.deepcopy(value)
         elif isinstance(value, dict) and isinstance(entity[key], dict):
@@ -68,23 +70,64 @@ def _materialize_frame_variants(layouts: dict) -> None:
         }
 
 
+def _layout_diff(current, default):
+    if isinstance(current, dict) and isinstance(default, dict):
+        result = {}
+        for key, value in current.items():
+            difference = _layout_diff(value, default.get(key))
+            if difference is not None:
+                result[key] = difference
+        return result or None
+    return None if current == default else copy.deepcopy(current)
+
+
+def sparse_layouts(layouts: dict) -> dict:
+    """按包内默认精简固定值；框品只保存相对当前常规框的额外差异。"""
+    default = json.loads(_DEFAULT.read_text(encoding="utf-8"))
+    result = {}
+    for name, current in layouts.items():
+        if name in FRAME_LAYOUT_TYPES:
+            base = _base_layout(current)
+            default_base = _base_layout(default[name])
+            difference = _layout_diff(base, default_base) or {}
+            configured = current.get("frame_variants") or {}
+            default_variants = default[name].get("frame_variants") or {}
+            variants = {}
+            for variant in FRAME_LAYOUT_VARIANTS:
+                if variant not in configured:
+                    continue
+                reference = base
+                if not difference and variant in default_variants:
+                    reference = merge_card_layout(default_base, default_variants[variant])
+                sparse = _layout_diff(configured[variant], reference)
+                if sparse:
+                    variants[variant] = sparse
+            if variants:
+                difference["frame_variants"] = variants
+        else:
+            difference = _layout_diff(current, default.get(name))
+        if difference:
+            result[name] = difference
+    return result
+
+
 def load_layouts(assets_dir: Path) -> dict:
-    """加载运行环境的用户布局，缺失回退包内默认；独立段缺省时同样补齐。"""
+    """加载用户布局并递归补齐包内默认；框品在常规框基础上再合并。"""
     path = layout_config_path(Path(assets_dir))
     if not path.is_file():
         path = _DEFAULT
     layouts = json.loads(path.read_text(encoding="utf-8"))
     default = json.loads(_DEFAULT.read_text(encoding="utf-8"))
-    for name in ("对局式神", "幻境小图", "机制"):
-        if name not in layouts and name in default:
-            layouts[name] = copy.deepcopy(default[name])
-    entity = layouts.get("对局式神")
-    if isinstance(entity, dict):
-        _fill_entity_defaults(entity, default["对局式神"])
-    field_portrait = layouts.get("幻境小图")
-    if isinstance(field_portrait, dict):
-        _fill_entity_defaults(field_portrait, default["幻境小图"])
     _fill_element_defaults(layouts, default)
+    for name, default_layout in default.items():
+        if name not in layouts:
+            layouts[name] = copy.deepcopy(default_layout)
+            continue
+        configured = layouts[name]
+        if isinstance(configured, dict) and isinstance(default_layout, dict):
+            _fill_entity_defaults(configured, default_layout)
+    layouts = {**{name: layouts[name] for name in default},
+               **{name: value for name, value in layouts.items() if name not in default}}
     _materialize_frame_variants(layouts)
     return layouts
 

@@ -95,6 +95,42 @@ const BWPDiyLibrary = (() => {
     return data;
   }
 
+  function pruneTransform(data, defaultScale = 1) {
+    for (const [key, value] of Object.entries(data)) {
+      if (value === (key === "scale" ? defaultScale : 0)) delete data[key];
+    }
+    if (data.frame === true) delete data.frame;
+    return data;
+  }
+
+  function pruneCardDefaults(data) {
+    const defaults = {frame_variant: "norm", level_color: "yellow", faction_style: 2,
+      inline_faction_style: 1, text_layout: "smart"};
+    for (const [key, value] of Object.entries(defaults)) {
+      if (data[key] === value || (key === "text_layout" && data[key] === "wrap")) delete data[key];
+    }
+    if (data.text_layout !== "off") delete data.text_font_size;
+    for (const key of ["evolve", "duo_frame", "token"]) if (data[key] === false) delete data[key];
+    const artwork = data.artwork;
+    const refs = artwork && Array.isArray(artwork.images) ? artwork.images : [];
+    const defaultPath = `${data.id || data.name}.png`;
+    for (const ref of refs) {
+      if (!ref || typeof ref !== "object") continue;
+      pruneTransform(ref);
+      if (ref.path === defaultPath) delete ref.path;
+    }
+    if (artwork && (!refs.length || (refs.length === 1 && !Object.keys(refs[0]).length))) delete data.artwork;
+    if (data.portrait) {
+      pruneTransform(data.portrait, data.type === "幻境" ? 2 : 1);
+      if (!Object.keys(data.portrait).length) delete data.portrait;
+    }
+    if (data.entity_art) {
+      pruneTransform(data.entity_art);
+      if (!Object.keys(data.entity_art).length) delete data.entity_art;
+    }
+    return data;
+  }
+
   function checkedLayouts(layouts) {
     if (!layouts || typeof layouts !== "object" || Array.isArray(layouts) || !Object.keys(layouts).length) {
       throw new Error("布局尚未加载或为空");
@@ -150,14 +186,17 @@ const BWPDiyLibrary = (() => {
         if (Object.keys(portrait).length) data.portrait = portrait;
         const entityArt = numericFields(copy(work.state.entity_art || {}), ["offset_x", "offset_y", "scale", "rotate"]);
         if (Object.keys(entityArt).length) data.entity_art = entityArt;
-        byName.get(project).cards.push(data);
+        byName.get(project).cards.push(pruneCardDefaults(data));
       } else {
         const data = numericFields(copy(work.state.mechanism || {}), ["chars_per_line", "inline_faction_style"]);
         if (typeof data.global !== "boolean") data.global = false;
         if (data.global) {
           delete data.project;
           delete data.shikigami;
+          delete data.global;
         } else data.project = project;
+        if (data.inline_faction_style === 1) delete data.inline_faction_style;
+        if (data.badge === null || data.badge === "") delete data.badge;
         mechanisms.push(data);
       }
     }

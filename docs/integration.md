@@ -57,6 +57,7 @@ from bwpdiy.render import render_card, render_entity
 - 未提供 `artwork.images[0].path` 时，回退为 `<id 或卡名>.png`。
 - 当前渲染只消费 `artwork.images[0]`；多张异画的选择由调用方先完成，再把目标图片放到首项。
 - `artwork` 变换：`offset_x/offset_y` 为图像相对画布的偏移，正值向右/向下；`scale > 0`；`rotate` 为绕图片中心的顺时针角度。
+- BWPDIY 保存卡牌、机制、项目和全局布局时省略固定默认键值及空变换段，读取时自动补齐；卡牌内容、归属和相对当前布局的单卡覆盖不按界面缺省删除。幻境 `portrait.scale` 缺省为 2，其余变换缩放缺省为 1。显式 `chars_per_line` 始终保留，缺省才是按机制布局计算。
 
 自动编号属于 BWPDIY 的 store/web 层，不是渲染入口的职责。其中立非协战牌从 `19999999` 起全库递减；BWPro 仓库自身的 ID 校验、默认示例与相关测试后续另批同步，本文不表示该配套已经完成。
 

@@ -25,7 +25,10 @@ from pathlib import Path
 
 import yaml
 
-from .schema import SchemaError, validate_card, validate_mechanism, _validate_version_date
+from .schema import (
+    SchemaError, prune_card_defaults, prune_mechanism_defaults,
+    validate_card, validate_mechanism, _validate_version_date,
+)
 
 MAX_CARDS = 299  # 单项目非式神卡上限，对应 BWPro 大版本卡牌量
 MAX_SHIKIGAMI = 49  # 单项目式神（主要式神）上限
@@ -271,7 +274,10 @@ def save_project_id(library: Path, project: str, project_id, release_date=_KEEP_
     if release_date is _KEEP_RELEASE_DATE:
         release_date = load_project(library, project)["release_date"]
     release_date = _check_release_date(release_date)
-    _dump_yaml(pdir / "project.yaml", {"id": project_id, "release_date": release_date})
+    data = {"id": project_id} if project_id else {}
+    if release_date:
+        data["release_date"] = release_date
+    _dump_yaml(pdir / "project.yaml", data)
     return project_id
 
 
@@ -288,7 +294,10 @@ def create_project(library: Path, project: str, project_id: str = "", release_da
     (pdir / "cards").mkdir(parents=True)
     (pdir / "images").mkdir()
     if project_id or release_date:
-        _dump_yaml(pdir / "project.yaml", {"id": project_id, "release_date": release_date})
+        data = {"id": project_id} if project_id else {}
+        if release_date:
+            data["release_date"] = release_date
+        _dump_yaml(pdir / "project.yaml", data)
     return pdir
 
 
@@ -506,6 +515,7 @@ def save_card(library: Path, project: str, card_name: str, data: dict) -> tuple[
 def _save_card(library: Path, project: str, card_name: str, data: dict) -> tuple[Path, list[str]]:
     pdir = _require_project(library, project)
     ensure_card_id(library, project, data)
+    data = prune_card_defaults(data)
     sub = "shikigami" if data["type"] == "式神" and not data.get("shikigami") else "cards"
     other = "cards" if sub == "shikigami" else "shikigami"
     if (pdir / other / f"{card_name}.yaml").is_file():
@@ -882,7 +892,7 @@ def load_mechanism(library: Path, name: str) -> dict:
 def save_mechanism(library: Path, name: str, data: dict) -> Path:
     """校验并保存机制；非全局机制校验归属、共享版本归属并继承所属条目的最早日期。"""
     _check_name(name, "机制名")
-    data = dict(data)
+    data = prune_mechanism_defaults(data)
     errors = validate_mechanism(data)
     if errors:
         raise SchemaError(errors)

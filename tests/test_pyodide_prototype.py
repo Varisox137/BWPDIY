@@ -284,7 +284,7 @@ const cardWork = {schema: 1, id: 'a', project: '项目', saved_at: '2026-12-13T0
   state: {tab: 'card', card: {type: '式神', name: '测试', id: '105101', level: '1',
     power: '3', health: '4', text_layout: 'off'},
     artwork: {offset_x: '7', scale: '1.25'}, portrait: {offset_y: '9'},
-    entity_art: {offset_x: '4', scale: '1.5', rotate: '15'}, entity: {}, mechanism: {}, width: ''},
+    entity_art: {offset_x: '4', offset_y: '0', scale: '1.5', rotate: '15'}, entity: {}, mechanism: {}, width: ''},
   artwork: {name: 'a.png', path: 'artwork.png', bytes}, layouts: null};
 const mechWork = {schema: 1, id: 'b', project: '项目', saved_at: '2026-12-13T00:00:00Z',
   state: {tab: 'mechanism', card: {}, artwork: {}, portrait: {}, entity: {},
@@ -296,6 +296,7 @@ assert(native.projects[0].cards[0].artwork.images[0].path === 'work-1.png', '独
 assert(native.projects[0].cards[0].artwork.images[0].offset_x === 7, '卡图数值转换');
 assert(native.projects[0].cards[0].entity_art.offset_x === 4, '小卡卡图数值转换');
 assert(native.projects[0].cards[0].entity_art.rotate === 15, '小卡旋转保存');
+assert(!('offset_y' in native.projects[0].cards[0].entity_art), '小卡默认偏移不保存');
 assert(native.projects[0].cards[0].text_layout === 'off', '排版模式保留');
 assert(native.mechanisms[0].global === false && native.mechanisms[0].project === '项目', '机制项目归属');
 assert(native.mechanisms[0].chars_per_line === 12, '机制数值转换');

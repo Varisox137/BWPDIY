@@ -420,7 +420,7 @@ def test_encoded_slash_in_path_rejected(client, project):
 # ---------- 卡图上传（落盘名 = <id><ext>） ----------
 
 def test_artwork_upload_roundtrip(client, project, library_dir):
-    """上传合法 png：落盘 images/<自动 id>.png、yaml 写回 artwork.images[0].path、预览可用。"""
+    """上传合法 png：落盘 images/<自动 id>.png；缺省 path 不重复写 YAML，预览可用。"""
     client.put(f"/api/projects/{project}/cards/测试斩", json=_battle_card())
     data = SAMPLE_ART.read_bytes()
     r = client.post(f"/api/projects/{project}/cards/测试斩/artwork?filename=立绘.PNG",
@@ -429,7 +429,7 @@ def test_artwork_upload_roundtrip(client, project, library_dir):
         "ok": True, "path": "10510101.png", "id": "10510101"}  # 扩展名小写化
     assert _img_files(library_dir, project) == ["10510101.png"]
     card = client.get(f"/api/projects/{project}/cards/测试斩").json()
-    assert card["artwork"]["images"][0]["path"] == "10510101.png"
+    assert "artwork" not in card
     r = client.post(f"/api/projects/{project}/cards/测试斩/preview", json={})
     assert r.status_code == 200 and _assert_tight_card(r)
 

@@ -76,6 +76,9 @@ function syncBattleFormField(key) {
   if (!battleEntityState) return;
   if (key === 'level') {
     battleEntityState.level = makeEntityState(formData).level;
+  } else if (key === 'frame_variant') {
+    battleEntityState.frame_variant = FRAME_VARIANT_VALUES.has(formData.frame_variant)
+      ? formData.frame_variant : 'norm';
   } else if (['power', 'health', 'power+', 'health+', 'evolve', 'shikigami',
               'entity_shikigami'].includes(key)) {
     const defaults = makeEntityState(formData);

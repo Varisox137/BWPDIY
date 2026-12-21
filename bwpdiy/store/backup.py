@@ -36,6 +36,8 @@ from .schema import (
     _allowed_fields,
     _validate_version_date,
     layout_numbers_valid,
+    prune_card_defaults,
+    prune_mechanism_defaults,
     validate_card,
     validate_mechanism,
 )
@@ -140,6 +142,7 @@ def _project_images_dir(library: Path, project: str) -> Path:
 
 def export_card_work(library: Path, project: str, data: dict) -> tuple[dict, int]:
     """当前卡牌转在线 schema 1；只包含首图，不改写本地数据。"""
+    data = prune_card_defaults(data)
     card, artwork, portrait, entity_art = _ui_card(data)
     images: list[dict] = []
     missing = _pack_image(_project_images_dir(library, project), data,
@@ -158,6 +161,7 @@ def export_card_work(library: Path, project: str, data: dict) -> tuple[dict, int
 
 
 def export_mechanism_work(project: str, data: dict) -> dict:
+    data = prune_mechanism_defaults(data)
     return {
         "schema": 1, "saved_at": _saved_at(), "project": project,
         "state": {"tab": "mechanism", "card": {}, "artwork": {}, "portrait": {}, "entity_art": {},
@@ -181,13 +185,13 @@ def export_library_backup(library: Path, layouts: dict) -> tuple[dict, int]:
         cards = []
         for group in groups["shikigami"] + groups["cards"]:
             for version in group["versions"]:
-                data = load_card(library, project, version["stem"])
+                data = prune_card_defaults(load_card(library, project, version["stem"]))
                 cards.append(data)
                 for ref in _image_refs(data):
                     missing += int(_pack_image(images_dir, data, ref, project, cache, images))
         projects.append({"name": project, "id": meta["id"],
                          "release_date": meta["release_date"], "cards": cards})
-    mechanisms = [load_mechanism(library, version["stem"])
+    mechanisms = [prune_mechanism_defaults(load_mechanism(library, version["stem"]))
                   for group in list_mechanisms(library) for version in group["versions"]]
     return {
         "format": "bwpdiy-library", "schema": 3, "saved_at": _saved_at(),

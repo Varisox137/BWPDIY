@@ -231,7 +231,8 @@ def test_frame_variant_sparse_layout_merges_without_polluting_norm(tmp_path):
     black = layout.get_type_layout(layouts, "战斗", "black")
     blue = layout.get_type_layout(layouts, "战斗", "blue")
     assert norm["elements"]["name"]["pos"] == [100, 60]
-    assert black["elements"]["name"] == {"kind": "text", "pos": [12, 34], "font_size": 30}
+    assert {key: black["elements"]["name"][key] for key in ("kind", "pos", "font_size")} == {
+        "kind": "text", "pos": [12, 34], "font_size": 30}
     assert blue == norm
     assert "frame_variants" not in norm and "frame_variants" not in black
 

@@ -1196,6 +1196,7 @@ document.querySelectorAll('#c-frame-variants .fv').forEach(b => b.onclick = () =
   if (b.dataset.fv === 'norm') delete formData.frame_variant;
   else formData.frame_variant = b.dataset.fv;
   syncCardFrameButtons();
+  syncBattleFormField('frame_variant');
   afterEdit();
 });
 syncCardFrameButtons();

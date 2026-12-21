@@ -34,7 +34,7 @@
 
 - 布局统一读写 `$HOME/.bwpdiy/layout.json`，缺失回退包内 `default_layout.json`。六卡型按“类型 × 框品”解耦，单卡 `layout` 仅覆盖实际框品。
 - 大卡默认 512 工作画布，按全部可见元素 alpha bbox 紧致返回；绝对 x 以牌框左缘为原点。`render_card/entity/portrait/field_portrait` 的 width/height 必须原生重绘，边长 ≤8192、总像素 ≤6400 万。
-- 小卡等级 0–3，0 仅底框和卡图；边框 norm/blue/black/red。能量与倒计时在渲染库可共存，倒计时后绘制；气绝保留能量、隐藏普通倒计时，气绝组件最后绘制。0 级和 infinity 等规则见术语表。
+- 小卡等级 0–3，0 仅底框和卡图；卡图沿用大卡偏移与框内视窗中心，按力量/生命角标平均高度的一半上移；边框 norm/blue/black/red。能量与倒计时在渲染库可共存，倒计时后绘制；气绝保留能量、隐藏普通倒计时，气绝组件最后绘制。0 级和 infinity 等规则见术语表。
 - 幻境小图使用独立布局与卡图参数，固定白色耐久；机制框支持 `chars_per_line/font_scale`。字体、牌框几何与卡图缓存须保持逐像素一致，测量路径不得污染缓存图。
 - 描述支持 `[[关键字]]`、`#xx` 图标；`text_layout=smart/off`，旧 wrap 是 smart 别名，off 可用 `text_font_size`。文本四边至少 4px padding，逐行严格居中。
 - smart：关键字首行/显式换行强制分段；DP 搜索最少行数但不比较行宽，同质量沿用最大填充贪心。全局字号从大到小逐号尝试，20/16/12 及以下至少 4/5/6 行。

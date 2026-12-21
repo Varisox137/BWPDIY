@@ -521,9 +521,18 @@ def test_entity_art_scale_replaces_source_scale_and_maps_offsets(
     args, kwargs = calls[-1]
     inner_size = args[1]
     assert args[2] == 128 * inner_size[0] / 512
-    assert args[3] == -64 * inner_size[0] / 512 - inner_size[1] * 0.04
+    badge_bias = (_DEFAULT_LAYOUT["elements"]["power"]["icon_size"]
+                  + _DEFAULT_LAYOUT["elements"]["health"]["icon_size"]) / 4
+    assert args[3] == -64 * inner_size[0] / 512 - badge_bias
     assert args[4] == 2
     assert kwargs["cover_base"] is not None
+
+    layout = deepcopy(_DEFAULT_LAYOUT)
+    layout["elements"]["power"]["icon_size"] = 40
+    layout["elements"]["health"]["icon_size"] = 20
+    render_entity(card, {"art_scale": 2}, assets_dir, layout=layout, crop=False)
+    args, _ = calls[-1]
+    assert args[3] == -64 * inner_size[0] / 512 - 15
 
     card["artwork"]["images"][0]["scale"] = 1
     unscaled = render_entity(card, {"art_scale": 2}, assets_dir, crop=False)
@@ -633,7 +642,7 @@ def test_entity_frame_window_correction(assets_dir, sample_art, monkeypatch):
     layout["art_window"]["offset_y"] = 2
     render_entity(card, {}, assets_dir, layout=layout)
     assert captured["target"] == (84, 132)
-    assert captured["y"] == 8 * 84 / 512 + (256 - 169.5) * 84 / 512 + 2 - 132 * 0.04
+    assert captured["y"] == 8 * 84 / 512 + (256 - 169.5) * 84 / 512 + 2 - 16.5
 
 
 def test_entity_custom_window_without_frame_correction(assets_dir, sample_art, monkeypatch):
@@ -658,7 +667,7 @@ def test_entity_custom_window_without_frame_correction(assets_dir, sample_art, m
     }
     render_entity(card, {}, assets_dir, layout=layout)
     assert captured == {"target": (60, 100), "x": 12 * 60 / 512,
-                        "y": 8 * 60 / 512 - 3 - 100 * 0.04}
+                        "y": 8 * 60 / 512 - 3 - 16.5}
 
 
 @pytest.mark.parametrize("code,variant", [

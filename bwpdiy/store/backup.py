@@ -239,8 +239,8 @@ def _decode_layouts(value) -> dict | None:
     if wrapper.get("schema") != 1 or not isinstance(wrapper.get("layouts"), dict):
         _invalid("布局记录格式无效")
     layouts = copy.deepcopy(wrapper["layouts"])
-    if not layouts or not layout_numbers_valid(layouts):
-        _invalid("布局为空或含非法数值")
+    if not layout_numbers_valid(layouts):
+        _invalid("布局含非法数值")
     return layouts
 
 

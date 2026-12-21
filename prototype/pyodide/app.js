@@ -568,6 +568,7 @@ for (const element of document.querySelectorAll("[data-card], [data-art], [data-
 
 function syncCardFrameButtons() {
   const variant = document.querySelector('[data-card="frame_variant"]').value;
+  document.querySelector('[data-state="frame_variant"]').value = variant;
   document.querySelectorAll("#c-frame-variants .fv").forEach(button => button.classList.toggle("active", button.dataset.fv === variant));
 }
 document.querySelectorAll("#c-frame-variants .fv").forEach(button => {

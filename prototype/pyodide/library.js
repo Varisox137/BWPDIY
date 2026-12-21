@@ -131,8 +131,9 @@ const BWPDiyLibrary = (() => {
     return data;
   }
 
-  function checkedLayouts(layouts) {
-    if (!layouts || typeof layouts !== "object" || Array.isArray(layouts) || !Object.keys(layouts).length) {
+  function checkedLayouts(layouts, allowEmpty = false) {
+    if (!layouts || typeof layouts !== "object" || Array.isArray(layouts) ||
+        (!allowEmpty && !Object.keys(layouts).length)) {
       throw new Error("布局尚未加载或为空");
     }
     function walk(value) {
@@ -151,12 +152,12 @@ const BWPDiyLibrary = (() => {
     if (typeof wrapper !== "object" || Array.isArray(wrapper) || wrapper.schema !== 1) {
       throw new Error("卡库布局记录无效");
     }
-    return {schema: 1, layouts: checkedLayouts(wrapper.layouts)};
+    return {schema: 1, layouts: checkedLayouts(wrapper.layouts, true)};
   }
 
   function makeLibraryBackup(works, layouts) {
     if (!Array.isArray(works) || !works.length || works.length > MAX_WORKS) throw new Error("作品数量无效");
-    const savedLayouts = checkedLayouts(layouts);
+    const savedLayouts = checkedLayouts(layouts, true);
     const projects = [], mechanisms = [], images = [], byName = new Map();
     for (let index = 0; index < works.length; index += 1) {
       const work = normalizeWork(works[index], false);
@@ -508,7 +509,7 @@ async function exportFullLibrary() {
   try {
     await saveDraftNow();
     const {works} = await draftStore.allWorks();
-    const encoded = BWPDiyLibrary.encodeBackup(BWPDiyLibrary.makeLibraryBackup(works, globalLayouts));
+    const encoded = BWPDiyLibrary.encodeBackup(BWPDiyLibrary.makeLibraryBackup(works, sparseLayouts(globalLayouts)));
     downloadBlob(new Blob([JSON.stringify(encoded)], {type: "application/json"}),
                  `bwpdiy-library-${new Date().toISOString().slice(0, 10)}.json`);
     log(`已导出完整卡库：${works.length} 部作品`);
@@ -571,7 +572,7 @@ async function importBackupFile(file) {
     try {
       if (decoded.applyLayouts && decoded.layouts) {
         restoredLayouts = decoded.layouts.layouts;
-        globalLayouts = deepCopy(restoredLayouts);
+        globalLayouts = defaultLayouts ? restoreLayouts(restoredLayouts) : deepCopy(restoredLayouts);
         if (defaultLayouts) {
           buildLayoutTypes();
           selectLayoutType(layoutType);

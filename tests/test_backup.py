@@ -321,6 +321,15 @@ def test_backup_api_rejects_invalid_requests_without_writes(client, monkeypatch)
     assert client.get("/api/projects").json() == before
 
 
+def test_backup_api_accepts_empty_sparse_layout(client):
+    full = client.get("/api/backup/library").json()
+    full["layouts"] = {"schema": 1, "layouts": {}}
+    response = client.post("/api/backup/import?apply_layout=1", json=full)
+    assert response.status_code == 200, response.text
+    path = Path.home() / ".bwpdiy" / "layout.json"
+    assert json.loads(path.read_text(encoding="utf-8")) == {}
+
+
 def test_backup_api_invalid_layout_rolls_back_import(client):
     full = client.get("/api/backup/library").json()
     full["layouts"] = {"schema": 1, "layouts": {"对局式神": {"version": 1}}}

@@ -30,7 +30,7 @@ from bwpdiy.render.entity import (
     entity_eligible, render_entity, validate_entity_layout, validate_entity_state)
 from bwpdiy.render.layout import (
     FRAME_LAYOUT_TYPES, FRAME_LAYOUT_VARIANTS,
-    get_type_layout, load_layouts, merge_card_layout, sparse_layouts)
+    get_type_layout, load_layouts, merge_card_layout, normalize_layouts, sparse_layouts)
 from bwpdiy.render.mech import MECH_FRAMES, render_mechanism
 from bwpdiy.render.pipeline import ARTWORK_MAX_PIXELS, TYPE_FRAME_CODE, render_card
 from bwpdiy.resources import default_library_dir, layout_config_path
@@ -430,7 +430,7 @@ def create_app(assets_dir: Path, static_dir: Path | None = None,
         if apply_layout and isinstance(source, dict) and isinstance(source.get("layouts"), dict):
             layouts = source["layouts"].get("layouts")
             if isinstance(layouts, dict):
-                _validate_layout_payload(layouts)
+                _validate_layout_payload(normalize_layouts(layouts))
         result = import_library_backup(
             library_dir, source, layout_path=layout_config_path(Path(assets_dir)),
             apply_layout=bool(apply_layout))

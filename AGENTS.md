@@ -7,7 +7,7 @@
 - 分层：`render`（仅 Pillow）← `store` ← `web`；render 不得导入 store/web。PyYAML/FastAPI/Uvicorn 仅为 web 可选依赖。
 - 前端无构建：`editor.html` 结构、`editor.css` 与 `editor-*.js` 经典脚本按 HTML 固定顺序加载，禁止擅自改 ES Module 或引入框架。Node 测试拼接真实脚本。
 - `legacy/` 只读；`library/` 是用户数据，不提交。美术命名以 `docs/asset-mapping-v1.0.md` 和术语表为准；`assets/legacy/`、`assets/psd_export/` 不进 exe。
-- `prototype/pyodide/` 是在线本地版：Pyodide + Pillow 在 Worker 渲染，作品、卡图、布局只存 IndexedDB，程序资源只存 Cache Storage；不得上传作品或落服务器。
+- `prototype/pyodide/` 是在线本地版：Pyodide + Pillow 在 Worker 渲染，作品、卡图、布局只存 IndexedDB，程序资源只存 Cache Storage；不得上传作品或落服务器。服务器从当前 `bwpdiy/` 与 `assets/` 动态生成运行时 ZIP，部署新源码即更新核心。
 - 在线服务仅提供白名单静态文件与运行时分包；不得增加渲染/写盘 API、暴露仓库其他文件或保留旧路径兼容。限流、异常冷却、超时、来源 IP 与日志运维安全以 `docs/online-security.md` 为准；异常访问不得消耗正常资源配额。
 - 在线缓存：`RESOURCE_CACHE` 管界面/Worker/SW，`RUNTIME_CACHE` 管运行时 ZIP，`PYODIDE_CACHE` 管固定 CDN；修改对应内容必须递增，缓存 miss 用 `cache:"reload"`。字体子集构建与验收见 `scripts/build_online_fonts.py`，不得宣称支持原字体全集。
 - 移动端三栏/双栏/单栏自适应，触屏单指移动、双指缩放旋转；草稿串行自动保存，IME 期间暂停渲染与写盘。低负载模式不得降低松手及导出质量。

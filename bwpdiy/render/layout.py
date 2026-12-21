@@ -111,12 +111,9 @@ def sparse_layouts(layouts: dict) -> dict:
     return result
 
 
-def load_layouts(assets_dir: Path) -> dict:
-    """加载用户布局并递归补齐包内默认；框品在常规框基础上再合并。"""
-    path = layout_config_path(Path(assets_dir))
-    if not path.is_file():
-        path = _DEFAULT
-    layouts = json.loads(path.read_text(encoding="utf-8"))
+def normalize_layouts(layouts: dict) -> dict:
+    """把稀疏布局恢复为完整有效布局；框品语义与本地/在线保存一致。"""
+    layouts = copy.deepcopy(layouts)
     default = json.loads(_DEFAULT.read_text(encoding="utf-8"))
     _fill_element_defaults(layouts, default)
     for name, default_layout in default.items():
@@ -130,6 +127,14 @@ def load_layouts(assets_dir: Path) -> dict:
                **{name: value for name, value in layouts.items() if name not in default}}
     _materialize_frame_variants(layouts)
     return layouts
+
+
+def load_layouts(assets_dir: Path) -> dict:
+    """加载用户布局并递归补齐包内默认；框品在常规框基础上再合并。"""
+    path = layout_config_path(Path(assets_dir))
+    if not path.is_file():
+        path = _DEFAULT
+    return normalize_layouts(json.loads(path.read_text(encoding="utf-8")))
 
 
 def get_type_layout(layouts: dict, card_type: str,

@@ -2,6 +2,7 @@
 
 const LAYOUT_TYPES = ["式神", "战斗", "法术", "形态", "幻境", "协战", "对局式神", "机制"];
 const LAYOUT_FRAME_TYPES = new Set(["式神", "战斗", "法术", "形态", "幻境", "协战"]);
+const LAYOUT_FRAME_VARIANTS = ["blue", "black", "red"];
 const LAYOUT_NAMES = {
   level: "等级", burst: "爆能", status: "特殊状态", duo_frame: "双式神框",
   name: "卡名", rarity: "稀有度", desc: "描述", art_window: "卡图内窗",
@@ -45,6 +46,73 @@ function deepMerge(base, override) {
   return result;
 }
 
+function layoutDiff(current, reference) {
+  if (current && reference && typeof current === "object" && typeof reference === "object" &&
+      !Array.isArray(current) && !Array.isArray(reference)) {
+    const result = {};
+    for (const [key, value] of Object.entries(current)) {
+      const difference = layoutDiff(value, reference[key]);
+      if (difference !== null) result[key] = difference;
+    }
+    return Object.keys(result).length ? result : null;
+  }
+  return JSON.stringify(current) === JSON.stringify(reference) ? null : deepCopy(current);
+}
+
+function restoreLayouts(saved) {
+  const source = saved && typeof saved === "object" ? saved : {};
+  const result = {};
+  for (const [name, defaultLayout] of Object.entries(defaultLayouts || {})) {
+    if (!(name in source)) {
+      result[name] = deepCopy(defaultLayout);
+      continue;
+    }
+    if (!LAYOUT_FRAME_TYPES.has(name)) {
+      result[name] = deepMerge(defaultLayout, source[name]);
+      continue;
+    }
+    const configured = source[name] || {};
+    const {frame_variants: defaultVariants, ...defaultBase} = defaultLayout;
+    const {frame_variants: configuredVariants, ...customBase} = configured;
+    const base = deepMerge(defaultBase, customBase);
+    const {frame_variants: _ignored, ...norm} = base;
+    base.frame_variants = {};
+    for (const variant of LAYOUT_FRAME_VARIANTS) {
+      base.frame_variants[variant] = deepMerge(norm, configuredVariants?.[variant] || {});
+    }
+    result[name] = base;
+  }
+  for (const [name, value] of Object.entries(source)) {
+    if (!(name in result)) result[name] = deepCopy(value);
+  }
+  return result;
+}
+
+function sparseLayouts(layouts) {
+  if (!defaultLayouts) return deepCopy(layouts);
+  const result = {};
+  for (const [name, current] of Object.entries(layouts)) {
+    if (!LAYOUT_FRAME_TYPES.has(name)) {
+      const difference = layoutDiff(current, defaultLayouts[name]);
+      if (difference) result[name] = difference;
+      continue;
+    }
+    const {frame_variants: defaultVariants, ...defaultBase} = defaultLayouts[name];
+    const {frame_variants: configured, ...base} = current;
+    const baseDifference = layoutDiff(base, defaultBase);
+    const difference = baseDifference || {};
+    const variants = {};
+    for (const [variant, effective] of Object.entries(configured || {})) {
+      const reference = !baseDifference && defaultVariants?.[variant] ? defaultVariants[variant] : base;
+      const sparse = layoutDiff(effective, reference);
+      if (sparse) variants[variant] = sparse;
+    }
+    if (Object.keys(variants).length) difference.frame_variants = variants;
+    if (Object.keys(difference).length) result[name] = difference;
+  }
+  return result;
+}
+
 function layoutDisp(key) {
   return LAYOUT_NAMES[key] || key;
 }
@@ -57,8 +125,7 @@ async function initializeLayouts(defaults) {
   } catch (error) {
     log(`浏览器布局读取失败：${error.message}`, true);
   }
-  globalLayouts = saved && saved.schema === 1 ? saved.layouts :
-    restoredLayouts || deepCopy(defaultLayouts);
+  globalLayouts = restoreLayouts(saved && saved.schema === 1 ? saved.layouts : restoredLayouts);
   buildLayoutTypes();
   selectLayoutType(layoutType);
   document.body.dataset.layoutReady = "true";
@@ -264,7 +331,7 @@ function layoutChanged() {
 async function saveLayoutNow() {
   clearTimeout(layoutSaveTimer);
   try {
-    await draftStore.saveLayout({schema: 1, layouts: globalLayouts});
+    await draftStore.saveLayout({schema: 1, layouts: sparseLayouts(globalLayouts)});
     document.getElementById("l-status").textContent = "已保存到当前浏览器";
     updateStorageStatus();
     return true;

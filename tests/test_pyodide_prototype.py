@@ -292,6 +292,9 @@ const mechWork = {schema: 1, id: 'b', project: '项目', saved_at: '2026-12-13T0
   artwork: null, layouts: null};
 const native = lib.makeLibraryBackup([cardWork, mechWork], {机制: {font_size: 20}});
 assert(native.schema === 3 && native.format === 'bwpdiy-library', 'schema 3 标识');
+const defaultLayoutBackup = lib.makeLibraryBackup([cardWork], {});
+assert(defaultLayoutBackup.layouts.layouts && Object.keys(defaultLayoutBackup.layouts.layouts).length === 0,
+  '全默认稀疏布局允许导出');
 assert(native.projects[0].cards[0].artwork.images[0].path === 'work-1.png', '独立卡图路径');
 assert(native.projects[0].cards[0].artwork.images[0].offset_x === 7, '卡图数值转换');
 assert(native.projects[0].cards[0].entity_art.offset_x === 4, '小卡卡图数值转换');
@@ -1006,12 +1009,12 @@ const uppercase = lib.decodeBackup(upper);
 assert.strictEqual(uppercase.works[0].artwork.path, 'artwork.png', '扩展名统一小写');
 assert.strictEqual(uppercase.works[0].state.artwork.offset_x, 2);
 for (const layouts of [{schema: 1}, {schema: 1, layouts: null}, {schema: 1, layouts: []},
-                       {schema: 1, layouts: {}}, {schema: 1, layouts: {机制: {font_size: 9000}}}]) {
+                       {schema: 1, layouts: {机制: {font_size: 9000}}}]) {
   const invalid = {...native, layouts};
   assert.throws(() => lib.decodeBackup(invalid), /布局/, JSON.stringify(layouts));
 }
 assert.throws(() => lib.decodeBackup({schema: 2, works: [{schema: 1, state: {tab: 'card'}, artwork: null}],
-  layouts: {schema: 1, layouts: {}}}), /布局/, '旧整库也先校验布局');
+  layouts: {schema: 1, layouts: {机制: {font_size: 9000}}}}), /布局/, '旧整库也先校验布局');
 const work = {schema: 1, project: '项目', state: {tab: 'card', card: {name: '卡'}}, artwork: null};
 assert.throws(() => lib.makeLibraryBackup([work], null), /布局/, '布局未就绪不得导出');
 """
@@ -1084,6 +1087,7 @@ function context(saveRejects) {
       newWorkId: () => 'new-1',
     },
     deepCopy: value => JSON.parse(JSON.stringify(value)),
+    sparseLayouts: value => value, restoreLayouts: value => value,
     confirm: () => true, alert: message => calls.push(['alert', message]), log: message => calls.push(['log', message]),
     updateLibraryBusy: () => {}, saveDraftNow: async () => {}, workMeta: () => ({}),
     activateWork: async () => calls.push(['activate']), buildLayoutTypes: () => {}, selectLayoutType: () => {},
@@ -1132,4 +1136,73 @@ function context(saveRejects) {
         [shutil.which("node"), "-e", script,
          str(PROTOTYPE_DIR / "library.js"), str(PROTOTYPE_DIR / "layout.js")],
         capture_output=True, text=True, encoding="utf-8", timeout=10)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node 不可用")
+def test_online_card_frame_variant_syncs_entity_preview():
+    source = (PROTOTYPE_DIR / "app.js").read_text(encoding="utf-8")
+    start = source.index("function syncCardFrameButtons()")
+    end = source.index("\n}", start) + 2
+    script = r"""
+const assert = require('node:assert');
+const card = {value: 'norm'}, entity = {value: 'red'};
+const document = {querySelector: selector => selector.includes('data-card') ? card : entity,
+  querySelectorAll: () => []};
+""" + source[start:end] + r"""
+entity.value = 'red';
+card.value = 'blue';
+syncCardFrameButtons();
+assert.strictEqual(entity.value, 'blue');
+card.value = 'norm';
+syncCardFrameButtons();
+assert.strictEqual(entity.value, 'norm');
+"""
+    result = subprocess.run([shutil.which("node"), "-e", script], capture_output=True,
+                            text=True, encoding="utf-8", timeout=10)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node 不可用")
+def test_online_layout_sparse_roundtrip_matches_effective_layout():
+    script = r"""
+const fs = require('node:fs');
+const vm = require('vm');
+const assert = require('node:assert');
+const source = fs.readFileSync(process.argv[1], 'utf8');
+function declaration(name) {
+  const start = source.indexOf(`function ${name}(`);
+  if (start < 0) throw new Error(`缺少 ${name}`);
+  let depth = 0;
+  for (let index = source.indexOf('{', start); index < source.length; index++) {
+    if (source[index] === '{') depth++;
+    else if (source[index] === '}' && --depth === 0) return source.slice(start, index + 1);
+  }
+  throw new Error(`函数不完整：${name}`);
+}
+const context = {console, LAYOUT_FRAME_TYPES: new Set(['战斗']),
+  LAYOUT_FRAME_VARIANTS: ['blue', 'black', 'red']};
+vm.createContext(context);
+for (const name of ['deepCopy', 'deepMerge', 'layoutDiff', 'restoreLayouts', 'sparseLayouts']) {
+  vm.runInContext(declaration(name), context);
+}
+const defaults = {战斗: {elements: {name: {font_size: 20, pos: [0, 0]}}, text_regions: {},
+  frame_variants: Object.fromEntries(['blue', 'black', 'red'].map(variant => [variant,
+    {elements: {name: {font_size: 20, pos: [1, 0]}}, text_regions: {}}]))},
+  机制: {font_size: 12}};
+context.defaultLayouts = defaults;
+assert.strictEqual(JSON.stringify(context.sparseLayouts(defaults)), '{}');
+const restored = context.restoreLayouts({战斗: {elements: {name: {pos: [9, 9]}}}});
+assert.strictEqual(JSON.stringify(restored.战斗.elements.name), '{"font_size":20,"pos":[9,9]}');
+assert.strictEqual(JSON.stringify(restored.战斗.frame_variants.black.elements.name.pos), '[9,9]');
+const sparse = context.sparseLayouts(restored);
+assert.strictEqual(JSON.stringify(sparse), '{"战斗":{"elements":{"name":{"pos":[9,9]}}}}');
+assert.strictEqual(JSON.stringify(context.restoreLayouts(sparse)), JSON.stringify(restored));
+restored.战斗.frame_variants.black.elements.name.pos = [12, 34];
+const changed = context.sparseLayouts(restored);
+assert.strictEqual(JSON.stringify(changed.战斗.frame_variants.black.elements.name.pos), '[12,34]');
+assert.strictEqual(JSON.stringify(context.restoreLayouts(changed)), JSON.stringify(restored));
+"""
+    result = subprocess.run([shutil.which("node"), "-e", script, str(PROTOTYPE_DIR / "layout.js")],
+                            capture_output=True, text=True, encoding="utf-8", timeout=10)
     assert result.returncode == 0, result.stderr

@@ -969,8 +969,8 @@ function successResponse(blob) {{
 
 
 @pytest.mark.skipif(NODE is None, reason="node 不可用")
-def test_entity_state_is_temporary(tmp_path):
-    """小卡默认取基础值，法术觉醒叠加永久数值；临时修改不写卡牌、不置脏。"""
+def test_entity_art_is_persistent_but_stats_stay_temporary(tmp_path):
+    """小卡卡图读取并写回 entity_art；对局数值修改仍不写卡牌、不置脏。"""
     script = _script()
     functions = "\n".join(_extract_js(script, decl) for decl in (
         "function battleStyles(card)",
@@ -987,8 +987,9 @@ const cards = {{shikigami: [{{name: '基础式神', power: 3, health: 4}},
   {{name: '极值式神', power: 9999999999, health: 9999999999}}], cards: []}};
 let battleEntityState = null;
 let cDirty = false;
-let scheduled = 0;
+let scheduled = 0, artEdits = 0;
 function scheduleBattlePreview() {{ scheduled++; }}
+function afterMouseEdit(channel) {{ assert.strictEqual(channel, 'entity'); cDirty = true; artEdits++; }}
 {functions}
 assert(battleStyles({{type: '式神'}}).includes('entity'));
 assert(battleStyles({{type: '形态'}}).includes('entity'));
@@ -996,20 +997,22 @@ assert(battleStyles({{type: '法术', evolve: true}}).includes('entity'));
 assert(!battleStyles({{type: '战斗'}}).includes('entity'));
 const source = {{type: '法术', evolve: true, shikigami: '基础式神', 'power+': 2, 'health+': -1,
                 level: 2, level_color: 'cyan', frame_variant: 'red', power: -2, health: 5.5,
-                combat_power: 8, shield: 9, art_scale: 7, power_color: 'green'}};
+                combat_power: 8, shield: 9, art_scale: 7, power_color: 'green',
+                entity_art: {{offset_x: 4, offset_y: -2, scale: 1.5, rotate: 15}}}};
+let formData = source;
 const state = makeEntityState(source);
 battleEntityState = state;
 assert.deepStrictEqual([state.level, state.level_color, state.frame_variant, state.power, state.health,
                         state.combat_power, state.shield, state.art_scale,
-                        state.art_offset_x, state.art_offset_y],
-                       [2, 'cyan', 'red', 5, 3, 0, 0, 1, 0, 0]);
+                        state.art_offset_x, state.art_offset_y, state.art_rotate],
+                       [2, 'cyan', 'red', 5, 3, 0, 0, 1.5, 4, -2, 15]);
 assert.strictEqual(state.power_color, 'green');
 assert.strictEqual(state.energy, null);
 assert.strictEqual(state.countdown, null);
 assert.strictEqual(state.defeated_countdown, null);
 const fallback = makeEntityState({{type: '式神', level: 4, level_color: 'bad', frame_variant: 'bad', power: 3, health: 4}});
-assert.deepStrictEqual([fallback.level, fallback.level_color, fallback.frame_variant, fallback.power, fallback.health],
-                       [1, 'yellow', 'norm', 3, 4]);
+assert.deepStrictEqual([fallback.level, fallback.level_color, fallback.frame_variant, fallback.power, fallback.health,
+                        fallback.art_scale, fallback.art_rotate], [1, 'yellow', 'norm', 3, 4, 1, 0]);
 assert.deepStrictEqual(makeEntityState({{type: '形态', shikigami: '基础式神', power: 2, health: 5}}).power, 2);
 const awakenedForm = makeEntityState({{type: '形态', evolve: true, shikigami: '基础式神',
                                        power: 9, health: 9}});
@@ -1026,8 +1029,11 @@ assert.deepStrictEqual([capped.power, capped.health], [9999999999, 9999999999]);
 assert.strictEqual(makeEntityState({{type: '式神', level: 0}}).level, 0);
 setBattleEntityField('power', 4);
 assert(state.power === 4 && cDirty === false && scheduled === 1);
-setBattleEntityField('art_offset_x', 4);
-assert(state.art_offset_x === 4 && cDirty === false && scheduled === 2);
+setBattleEntityField('art_offset_x', 8);
+assert(state.art_offset_x === 8 && formData.entity_art.offset_x === 8);
+assert(cDirty === true && artEdits === 1 && scheduled === 1);
+setBattleEntityField('art_rotate', -20);
+assert(formData.entity_art.rotate === -20 && state.art_rotate === -20 && artEdits === 2);
 assert(source.power === -2 && source['power+'] === 2);
 console.log('OK');
 """
@@ -1132,9 +1138,9 @@ assert.strictEqual(frames.size, 1);
 assert(frames.has(artFrame));
 assert.deepStrictEqual(previews[1], {{channel: 'portrait', withForm: true}});
 battleEntityState.art_offset_x = 9;
-const entityDirty = cDirty, entityNotes = notes;
+const entityNotes = notes;
 afterMouseEdit('entity');
-assert(cDirty === entityDirty && notes === entityNotes);
+assert(cDirty && notes === entityNotes + 1);
 runFrame(mousePreviewFrames.entity);
 assert.deepStrictEqual(previews[2], {{channel: 'entity', x: 9}});
 console.log('OK');

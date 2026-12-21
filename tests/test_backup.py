@@ -50,6 +50,7 @@ def source_library(tmp_path: Path) -> Path:
         "power": 3, "health": 4, "version_date": "20261201",
         "artwork": deepcopy(artwork),
         "portrait": {"offset_y": 9, "scale": 1.1, "frame": True},
+        "entity_art": {"offset_x": 4, "offset_y": -2, "scale": 1.5, "rotate": 15},
         "layout": {"elements": {"name": {"offset": [1, 2]}}},
     }
     save_card(library, "测试项目", "105101@20261201", shikigami)
@@ -98,6 +99,8 @@ def test_export_native_library_and_current_work(source_library: Path):
     assert "artwork" not in work["state"]["card"]
     assert work["state"]["artwork"]["offset_x"] == 7
     assert work["state"]["portrait"]["offset_y"] == 9
+    assert work["state"]["entity_art"] == latest["entity_art"]
+    assert "entity_art" not in work["state"]["card"]
     assert base64.b64decode(work["artwork"]["bytes"]) == _png_bytes()
 
     mechanism = load_mechanism(source_library, "测试机制")
@@ -159,6 +162,7 @@ def test_schema1_and_schema2_online_works_import(source_library: Path, tmp_path:
     restored_shiki = load_card(target, "测试项目", groups["shikigami"][0]["stem"])
     restored_battle = load_card(target, "测试项目", groups["cards"][0]["stem"])
     assert restored_shiki["text_layout"] == "off" and restored_shiki["text_font_size"] == 18
+    assert restored_shiki["entity_art"] == latest["entity_art"]
     first_path = restored_shiki["artwork"]["images"][0]["path"]
     second_path = restored_battle["artwork"]["images"][0]["path"]
     assert first_path != second_path

@@ -148,6 +148,8 @@ const BWPDiyLibrary = (() => {
         if (Object.keys(artwork).length) data.artwork = {images: [artwork]};
         const portrait = numericFields(copy(work.state.portrait || {}), ["offset_x", "offset_y", "scale", "rotate"]);
         if (Object.keys(portrait).length) data.portrait = portrait;
+        const entityArt = numericFields(copy(work.state.entity_art || {}), ["offset_x", "offset_y", "scale", "rotate"]);
+        if (Object.keys(entityArt).length) data.entity_art = entityArt;
         byName.get(project).cards.push(data);
       } else {
         const data = numericFields(copy(work.state.mechanism || {}), ["chars_per_line", "inline_faction_style"]);
@@ -209,13 +211,16 @@ const BWPDiyLibrary = (() => {
         const imagePath = first.path || `${native.id || native.name}.png`;
         const packed = imagePath && images.get(`${project}\0${imagePath}`) || null;
         const portrait = card.portrait && typeof card.portrait === "object" ? copy(card.portrait) : {};
+        const entityArt = card.entity_art && typeof card.entity_art === "object" ? copy(card.entity_art) : {};
         const textLayout = card.text_layout;
         delete card.artwork;
         delete card.portrait;
+        delete card.entity_art;
         delete card.text_layout;
         card.auto_layout = textLayout !== "off";
         works.push({schema: 1, id: "", project, saved_at: String(source.saved_at || ""),
-          state: {tab: "card", card, artwork, portrait, entity: {}, mechanism: {}, width: ""},
+          state: {tab: "card", card, artwork, portrait, entity_art: entityArt,
+            entity: {}, mechanism: {}, width: ""},
           artwork: packed, layouts: null});
       }
     }
@@ -223,7 +228,7 @@ const BWPDiyLibrary = (() => {
       if (!mechanism || typeof mechanism !== "object" || Array.isArray(mechanism)) throw new Error("机制记录无效");
       works.push({schema: 1, id: "", project: projectName(mechanism.project || source.projects[0] && source.projects[0].name),
         saved_at: String(source.saved_at || ""),
-        state: {tab: "mechanism", card: {}, artwork: {}, portrait: {}, entity: {},
+        state: {tab: "mechanism", card: {}, artwork: {}, portrait: {}, entity_art: {}, entity: {},
           mechanism: copy(mechanism), width: ""}, artwork: null, layouts: null});
     }
     return {schema: 2, current_id: "", works: works.map(work => normalizeWork(work, false)),

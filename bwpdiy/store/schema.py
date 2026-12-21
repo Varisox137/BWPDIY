@@ -13,6 +13,7 @@ stat 数值字段口径与 render/badges.py `_STAT_MATRIX` 对齐（store 不 im
 
 主要式神与幻境可携带可选 portrait 小图变换段（{offset_x, offset_y, scale, rotate} + 可选布尔
 frame 框开关，全可缺省；协战双式神框取式神卡图作头像时套用变换，口径同 artwork）。
+式神、形态与可觉醒类型另可携带 entity_art={offset_x,offset_y,scale,rotate} 小卡卡图变换。
 
 扩展功能字段（均可选）：level_color 勾玉颜色（yellow/cyan/purple/red/blue/brown/greyblue/orange，
 缺省 yellow，凡可带 level 的类型皆可携带）；level 全类型可缺省（缺省 = 无等级，衍生牌/无等级卡口粮，
@@ -43,7 +44,7 @@ _COMMON_FIELDS = ("type", "name", "id", "description", "version_date", "inline_f
 _SHIKIGAMI_ONLY = ("faction",)
 # 式神分支的可选渲染段；幻境在 _allowed_fields 中单独开放同名 portrait。
 # portrait 为独立小图变换（offset_x/offset_y/scale/rotate + frame，全可缺省）。
-_SHIKIGAMI_RENDER_FIELDS = ("portrait",)
+_SHIKIGAMI_RENDER_FIELDS = ("portrait", "entity_art")
 # 扩展功能字段：勾玉颜色（凡可带等级者皆可）、式神等级/派系样式
 _MARK_FIELDS = ("level_color",)
 _NON_SHIKIGAMI_FIELDS = ("level", "rarity", "special_type")
@@ -195,6 +196,7 @@ def _allowed_fields(ctype: str) -> set[str]:
             allowed.add("evolve")
             allowed.add("frame_variant")
             allowed.add("entity_shikigami")
+            allowed.add("entity_art")
     return allowed
 
 
@@ -313,24 +315,29 @@ def validate_card(data) -> list[str]:
         errors += _validate_artwork(data["artwork"])
     if "portrait" in data:
         errors += _validate_transform(data["portrait"], "portrait")
+    if "entity_art" in data:
+        errors += _validate_transform(data["entity_art"], "entity_art", allow_frame=False)
     return errors
 
 
-def _validate_transform(t, field: str) -> list[str]:
-    """变换组宽松校验（portrait 头像设置）：结构形状+数值类型，字段全可缺省。
-    另允许可选布尔 frame（头像框开关：是否绘制斜方框与派系标，缺省 true）。"""
+def _validate_transform(t, field: str, allow_frame: bool = True) -> list[str]:
+    """小图变换：结构形状+数值类型，字段全可缺省；portrait 另允许 frame。"""
     if not isinstance(t, dict):
-        return [f"字段 {field}：必须是映射（offset_x/offset_y/scale/rotate/frame 全可缺省）"]
+        return [f"字段 {field}：必须是映射"]
     errors = []
     for key in ("offset_x", "offset_y", "rotate"):
         if key in t and not _is_num(t[key]):
             errors.append(f"字段 {field}.{key}：必须是数字")
+        elif field == "entity_art" and key in t and abs(t[key]) > 4096:
+            errors.append(f"字段 {field}.{key}：绝对值不得超过 4096")
     if "scale" in t and (not _is_num(t["scale"]) or t["scale"] <= 0):
         errors.append(f"字段 {field}.scale：必须是正数")
-    if "frame" in t and not isinstance(t["frame"], bool):
+    if allow_frame and "frame" in t and not isinstance(t["frame"], bool):
         errors.append(f"字段 {field}.frame：必须是布尔值（true/false）")
+    allowed = ("offset_x", "offset_y", "scale", "rotate", "frame") if allow_frame else (
+        "offset_x", "offset_y", "scale", "rotate")
     for key in t:
-        if key not in ("offset_x", "offset_y", "scale", "rotate", "frame"):
+        if key not in allowed:
             errors.append(f"字段 {field}.{key}：未知字段")
     return errors
 

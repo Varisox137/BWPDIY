@@ -150,6 +150,7 @@ def validate_entity_state(state: dict) -> dict:
         "art_scale": state.get("art_scale", 1.0),
         "art_offset_x": state.get("art_offset_x", 0),
         "art_offset_y": state.get("art_offset_y", 0),
+        "art_rotate": state.get("art_rotate", 0),
     }
     for field in ("power", "health", "combat_power", "shield"):
         normalized[f"{field}_color"] = state.get(f"{field}_color")
@@ -190,7 +191,7 @@ def validate_entity_state(state: dict) -> dict:
     variant = normalized["frame_variant"]
     if not isinstance(variant, str) or variant not in ENTITY_FRAME_COLORS:
         raise ValueError("frame_variant 非法")
-    for field in ("art_offset_x", "art_offset_y"):
+    for field in ("art_offset_x", "art_offset_y", "art_rotate"):
         if not _bounded_number(normalized[field], ENTITY_MAX_COORD):
             raise ValueError(f"{field} 必须是有限且限幅的数值")
     scale = normalized["art_scale"]
@@ -207,7 +208,15 @@ def validate_entity_state(state: dict) -> dict:
 
 
 def _card_state(card: dict, state: dict) -> dict:
-    normalized = validate_entity_state(state)
+    entity_art = card.get("entity_art", {})
+    if not isinstance(entity_art, dict):
+        raise ValueError("entity_art 必须是映射")
+    merged = dict(state)
+    for card_key, state_key in (("offset_x", "art_offset_x"), ("offset_y", "art_offset_y"),
+                                ("scale", "art_scale"), ("rotate", "art_rotate")):
+        if state_key not in merged and card_key in entity_art:
+            merged[state_key] = entity_art[card_key]
+    normalized = validate_entity_state(merged)
     level = card.get("level")
     if "level" not in state:
         normalized["level"] = level if _is_int(level) and level in (0, 1, 2, 3) else 1
@@ -554,7 +563,9 @@ def render_entity(card: dict, state: dict, assets_dir: Path,
     if _measure_only:
         art = Image.new("RGBA", inner_size, (0, 0, 0, 0))
     else:
-        original, rotated = load_card_artwork(card, lib)
+        art_ref = {**ref, "rotate": ref["rotate"] + state["art_rotate"]}
+        art_card = {**card, "artwork": {**card.get("artwork", {}), "images": [art_ref]}}
+        original, rotated = load_card_artwork(art_card, lib)
         art = fit_artwork(rotated, inner_size, offset_x, offset_y,
                           state["art_scale"], cover_base=original)
     center_x, center_y = window["center"]

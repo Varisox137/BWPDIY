@@ -119,14 +119,15 @@ def _pack_image(images_dir: Path, data: dict, ref: dict, project: str,
     return False
 
 
-def _ui_card(data: dict) -> tuple[dict, dict, dict]:
+def _ui_card(data: dict) -> tuple[dict, dict, dict, dict]:
     card = {key: copy.deepcopy(value) for key, value in data.items()
-            if key not in {"artwork", "portrait", "text_layout"}}
+            if key not in {"artwork", "portrait", "entity_art", "text_layout"}}
     card["auto_layout"] = data.get("text_layout") != "off"
     ref = _image_refs(data, first_only=True)[0]
     artwork = {key: copy.deepcopy(value) for key, value in ref.items() if key != "path"}
     portrait = copy.deepcopy(data.get("portrait")) if isinstance(data.get("portrait"), dict) else {}
-    return card, artwork, portrait
+    entity_art = copy.deepcopy(data.get("entity_art")) if isinstance(data.get("entity_art"), dict) else {}
+    return card, artwork, portrait, entity_art
 
 
 def _project_images_dir(library: Path, project: str) -> Path:
@@ -139,7 +140,7 @@ def _project_images_dir(library: Path, project: str) -> Path:
 
 def export_card_work(library: Path, project: str, data: dict) -> tuple[dict, int]:
     """当前卡牌转在线 schema 1；只包含首图，不改写本地数据。"""
-    card, artwork, portrait = _ui_card(data)
+    card, artwork, portrait, entity_art = _ui_card(data)
     images: list[dict] = []
     missing = _pack_image(_project_images_dir(library, project), data,
                           _image_refs(data, first_only=True)[0], project, {}, images)
@@ -151,7 +152,7 @@ def export_card_work(library: Path, project: str, data: dict) -> tuple[dict, int
     return {
         "schema": 1, "saved_at": _saved_at(), "project": project,
         "state": {"tab": "card", "card": card, "artwork": artwork, "portrait": portrait,
-                  "entity": {}, "mechanism": {}, "width": ""},
+                  "entity_art": entity_art, "entity": {}, "mechanism": {}, "width": ""},
         "artwork": packed, "layouts": None,
     }, int(missing)
 
@@ -159,7 +160,7 @@ def export_card_work(library: Path, project: str, data: dict) -> tuple[dict, int
 def export_mechanism_work(project: str, data: dict) -> dict:
     return {
         "schema": 1, "saved_at": _saved_at(), "project": project,
-        "state": {"tab": "mechanism", "card": {}, "artwork": {}, "portrait": {},
+        "state": {"tab": "mechanism", "card": {}, "artwork": {}, "portrait": {}, "entity_art": {},
                   "entity": {}, "mechanism": copy.deepcopy(data), "width": ""},
         "artwork": None, "layouts": None,
     }
@@ -334,6 +335,7 @@ def _native_from_work(work, index: int, projects: dict, images: dict) -> None:
         data = copy.deepcopy(_object(state.get("card") or {}, "卡牌状态"))
         data.pop("artwork", None)
         data.pop("portrait", None)
+        data.pop("entity_art", None)
         auto_layout = data.pop("auto_layout", True)
         if auto_layout is False:
             data["text_layout"] = "off"
@@ -350,6 +352,8 @@ def _native_from_work(work, index: int, projects: dict, images: dict) -> None:
         _number_fields(artwork)
         portrait = copy.deepcopy(_object(state.get("portrait") or {}, "头像状态"))
         _number_fields(portrait)
+        entity_art = copy.deepcopy(_object(state.get("entity_art") or {}, "小卡卡图状态"))
+        _number_fields(entity_art)
         packed = work.get("artwork")
         if packed is not None:
             _object(packed, "作品卡图")
@@ -364,6 +368,8 @@ def _native_from_work(work, index: int, projects: dict, images: dict) -> None:
             data["artwork"] = {"images": [artwork]}
         if portrait and "portrait" in _allowed_fields(data.get("type")):
             data["portrait"] = portrait
+        if entity_art and "entity_art" in _allowed_fields(data.get("type")):
+            data["entity_art"] = entity_art
         _check_card_image_paths(data)
         errors = validate_card(data)
         if errors:

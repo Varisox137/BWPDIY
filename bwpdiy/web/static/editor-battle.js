@@ -1,4 +1,4 @@
-// ================= 制作页对局临时状态（不写盘、不置脏） =================
+// ================= 制作页对局预览（小卡卡图持久化，其余状态不写盘、不置脏） =================
 let battleCardState = null;
 let battleEntityState = null;
 let battleOwner = null;
@@ -52,10 +52,15 @@ function makeEntityState(card) {
   }
   power = Math.min(9999999999, power);
   health = Math.min(9999999999, health);
+  const art = card.entity_art && typeof card.entity_art === 'object' ? card.entity_art : {};
+  const number = (key, fallback) => typeof art[key] === 'number' && Number.isFinite(art[key])
+    ? art[key] : fallback;
   const state = {level, level_color: color,
     frame_variant: FRAME_VARIANT_VALUES.has(card.frame_variant) ? card.frame_variant : 'norm',
     power, health, combat_power: 0, shield: 0, energy: null, countdown: null,
-    defeated_countdown: null, art_scale: 1, art_offset_x: 0, art_offset_y: 0};
+    defeated_countdown: null, art_scale: number('scale', 1),
+    art_offset_x: number('offset_x', 0), art_offset_y: number('offset_y', 0),
+    art_rotate: number('rotate', 0)};
   for (const field of ['power', 'health', 'combat_power', 'shield']) {
     const key = `${field}_color`;
     state[key] = STAT_VALUE_COLOR_VALUES.has(card[key]) ? card[key] : null;
@@ -107,6 +112,12 @@ function resetBattleState() {
 function ensureBattleState() {
   const owner = battleOwnerKey();
   if (owner !== battleOwner || (owner && !battleCardState)) resetBattleState();
+  if (battleEntityState) {
+    const defaults = makeEntityState(formData);
+    for (const key of ['art_scale', 'art_offset_x', 'art_offset_y', 'art_rotate']) {
+      battleEntityState[key] = defaults[key];
+    }
+  }
   return !!owner;
 }
 function leaveBattlePreview() {
@@ -142,6 +153,11 @@ function setBattleCardField(key, value) {
 function setBattleEntityField(key, value) {
   if (!battleEntityState) return;
   battleEntityState[key] = value;
+  if (['art_scale', 'art_offset_x', 'art_offset_y', 'art_rotate'].includes(key)) {
+    formData.entity_art = {...(formData.entity_art || {}), [key.slice(4)]: value};
+    afterMouseEdit('entity');
+    return;
+  }
   scheduleBattlePreview();
 }
 function battleSelectRow(div, label, options, value, set) {
@@ -185,26 +201,6 @@ function battleNumberRow(div, label, value, set, min = null, id = null, disabled
   row.appendChild(input);
   div.appendChild(row);
   return input;
-}
-function battleScaleRow(div) {
-  const row = document.createElement('label');
-  row.textContent = '对局缩放 ';
-  const input = document.createElement('input');
-  input.type = 'number';
-  input.step = 0.05;
-  input.min = 0.01;
-  input.value = battleEntityState.art_scale;
-  input.onchange = () => {
-    const value = parseFloat(input.value);
-    if (!Number.isFinite(value) || value < 0.01) {
-      input.value = battleEntityState.art_scale;
-      return;
-    }
-    input.value = value;
-    setBattleEntityField('art_scale', value);
-  };
-  row.appendChild(input);
-  div.appendChild(row);
 }
 function battleColorOptions() { return STAT_VALUE_COLORS.map(([value, text]) => [value, text]); }
 function battleColorField(style, field, value) {
@@ -304,7 +300,6 @@ function buildBattleForm() {
     value => setBattleEntityField('level_color', value));
   battleSelectRow(div, '边框', FRAME_VARIANTS, state.frame_variant,
     value => setBattleEntityField('frame_variant', value));
-  battleScaleRow(div);
   for (const [field, label, nonneg] of [
     ['power', '力量', true], ['health', '生命', true],
     ['combat_power', '战力/乏力', false], ['shield', '护甲/破甲', false],

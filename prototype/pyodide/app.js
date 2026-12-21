@@ -179,7 +179,7 @@ function readGroup(selector) {
     const container = element.closest("[data-types]");
     if (container && container.hidden) continue;
     const key = element.dataset.card || element.dataset.art || element.dataset.portrait ||
-      element.dataset.state || element.dataset.mech;
+      element.dataset.entityArt || element.dataset.state || element.dataset.mech;
     result[key] = element.type === "checkbox" ? element.checked : element.value;
   }
   return result;
@@ -189,7 +189,7 @@ function setGroup(selector, values) {
   if (!values || typeof values !== "object") return;
   for (const element of document.querySelectorAll(selector)) {
     const key = element.dataset.card || element.dataset.art || element.dataset.portrait ||
-      element.dataset.state || element.dataset.mech;
+      element.dataset.entityArt || element.dataset.state || element.dataset.mech;
     if (!(key in values)) continue;
     if (element.type === "checkbox") element.checked = values[key] === true;
     else element.value = String(values[key] ?? "");
@@ -200,7 +200,8 @@ function readUiState() {
   return {
     tab: document.getElementById("mechanism-editor").hidden ? "card" : "mechanism",
     card: readGroup("[data-card]"), artwork: readGroup("[data-art]"),
-    portrait: readGroup("[data-portrait]"), entity: readGroup("[data-state]"),
+    portrait: readGroup("[data-portrait]"), entity_art: readGroup("[data-entity-art]"),
+    entity: readGroup("[data-state]"),
     mechanism: readGroup("[data-mech]"), width: document.getElementById("width").value,
   };
 }
@@ -214,6 +215,7 @@ function applyUiState(state) {
   setGroup("[data-card]", card);
   setGroup("[data-art]", state.artwork);
   setGroup("[data-portrait]", state.portrait);
+  setGroup("[data-entity-art]", state.entity_art || {offset_x: 0, offset_y: 0, scale: 1, rotate: 0});
   setGroup("[data-state]", state.entity);
   setGroup("[data-mech]", state.mechanism);
   document.getElementById("width").value = state.width || "";
@@ -351,6 +353,7 @@ function updateTypeFields() {
   document.querySelector('[data-mech="badge"]').closest("label").hidden = mechanismFrame !== "seal";
   document.getElementById("text-font-size-row").hidden =
     document.querySelector('[data-card="auto_layout"]').checked;
+  document.getElementById("entity-art-fields").hidden = !kindSupported("entity");
   setRendering(document.body.dataset.rendering === "true");
 }
 
@@ -422,15 +425,18 @@ function renderPayload(kind, interactive = false) {
   }
   const entity = {};
   for (const [key, value] of Object.entries(state.entity)) {
+    if (key.startsWith("art_")) continue;
     if (["level", "power", "health", "combat_power", "shield"].includes(key)) entity[key] = numberValue(value);
     else if (["energy", "countdown", "defeated_countdown"].includes(key)) entity[key] = optionalCounter(value);
-    else if (key === "art_scale") entity[key] = Number(value || 1);
     else if (key.endsWith("_color")) entity[key] = value || null;
     else entity[key] = value;
   }
   const portrait = {...state.portrait};
   for (const key of ["offset_x", "offset_y", "scale", "rotate"]) portrait[key] = Number(portrait[key] || (key === "scale" ? 1 : 0));
-  return {kind, card: cardPayload(state.card), state: entity,
+  const card = cardPayload(state.card);
+  card.entity_art = Object.fromEntries(Object.entries(state.entity_art).map(
+    ([key, value]) => [key, Number(value || (key === "scale" ? 1 : 0))]));
+  return {kind, card, state: entity,
     artwork: Object.fromEntries(Object.entries(state.artwork).map(([key, value]) => [key, Number(value || (key === "scale" ? 1 : 0))])),
     portrait, artwork_path: artworkPath, width, layouts: globalLayouts};
 }
@@ -521,10 +527,12 @@ function initializeSyntaxTools() {
 
 function scheduleControlPreview(element, delay = null) {
   updateFontWarning();
-  const wait = delay ?? (element.matches("[data-art], [data-portrait]") ? 100 :
+  const wait = delay ?? (element.matches("[data-art], [data-portrait], [data-entity-art]") ? 100 :
     element.matches("[data-state]") ? 150 : 250);
   if (element.matches("[data-art]")) scheduleNormalPreview(currentRenderKind, wait);
-  else if (element.matches("[data-portrait]")) {
+  else if (element.matches("[data-entity-art]")) {
+    if (currentRenderKind === "entity") scheduleNormalPreview("entity", wait);
+  } else if (element.matches("[data-portrait]")) {
     if (currentRenderKind === "portrait") scheduleNormalPreview("portrait", wait);
   } else if (element.matches("[data-state]")) {
     if (activeMainTab === "battle") scheduleNormalPreview(battleKind, wait);
@@ -533,7 +541,7 @@ function scheduleControlPreview(element, delay = null) {
 
 initializeSyntaxTools();
 const composingControls = new WeakSet();
-for (const element of document.querySelectorAll("[data-card], [data-art], [data-portrait], [data-state], [data-mech], #width")) {
+for (const element of document.querySelectorAll("[data-card], [data-art], [data-portrait], [data-entity-art], [data-state], [data-mech], #width")) {
   element.addEventListener("compositionstart", () => {
     composingControls.add(element);
     clearTimeout(normalPreviewTimer);
@@ -827,7 +835,8 @@ function bindArtMouse(image) {
   let drag = null;
   let gesture = null;
   let rightButtonDown = false;
-  const channel = () => currentRenderKind === "portrait" ? "portrait" : "art";
+  const channel = () => currentRenderKind === "portrait" ? "portrait"
+    : currentRenderKind === "entity" ? "entity-art" : "art";
   const get = key => Number(document.querySelector(`[data-${channel()}="${key}"]`).value || (key === "scale" ? 1 : 0));
   const set = (key, value) => {
     document.querySelector(`[data-${channel()}="${key}"]`).value = String(value);

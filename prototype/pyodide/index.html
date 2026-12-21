@@ -86,6 +86,7 @@
         <label data-types="式神">派系样式 <select data-card="faction_style"><option>1</option><option>2</option><option>3</option></select></label>
         <div class="layout-mode-row"><label class="check"><input data-card="auto_layout" type="checkbox" checked> 自动排版</label><label id="text-font-size-row">描述文本字号 <input data-card="text_font_size" type="number" min="1" max="128" value="24"></label></div>
         <label>内嵌派系样式 <select data-card="inline_faction_style"><option>1</option><option>2</option><option>3</option></select></label>
+        <div id="entity-art-fields" data-types="式神,战斗,法术,形态,幻境"><h3>小卡卡图参数</h3><div class="number-grid"><label>偏移 X <input data-entity-art="offset_x" type="number" value="0"></label><label>偏移 Y <input data-entity-art="offset_y" type="number" value="0"></label><label>缩放 <input data-entity-art="scale" type="number" min="0.01" step="0.01" value="1"></label><label>旋转角度 <input data-entity-art="rotate" type="number" step="0.1" value="0"></label></div></div>
       </details>
       <h3>卡图参数</h3>
       <div class="number-grid"><label>偏移 X <input data-art="offset_x" type="number" value="0"></label><label>偏移 Y <input data-art="offset_y" type="number" value="0"></label><label>缩放 <input data-art="scale" type="number" min="0.01" step="0.01" value="1"></label><label>旋转角度 <input data-art="rotate" type="number" step="0.1" value="0"></label></div>
@@ -117,7 +118,7 @@
     <label>力量 <input data-state="power" type="number" min="0" value="0"></label><label>生命 <input data-state="health" type="number" min="0" value="0"></label>
     <label>战力/乏力 <input data-state="combat_power" type="number" value="0"></label><label>护甲/破甲 <input data-state="shield" type="number" value="0"></label>
     <label>能量 <input data-state="energy" type="number" min="0" value="0"></label><label>倒计时 <input data-state="countdown" type="number" min="0" value="0" placeholder="留空不绘制"></label>
-    <label>气绝倒计时 <input data-state="defeated_countdown" placeholder="空、数字或 infinity"></label><label>卡图缩放 <input data-state="art_scale" type="number" min="0.01" step="0.01" value="1"></label>
+    <label>气绝倒计时 <input data-state="defeated_countdown" placeholder="空、数字或 infinity"></label>
     <label>力量颜色 <select data-state="power_color"><option value="">白</option><option value="red">红</option><option value="green">绿</option><option value="purple">紫</option></select></label>
     <label>生命颜色 <select data-state="health_color"><option value="">白</option><option value="red">红</option><option value="green">绿</option><option value="purple">紫</option></select></label>
     <label>战力颜色 <select data-state="combat_power_color"><option value="">白</option><option value="red">红</option><option value="green">绿</option><option value="purple">紫</option></select></label>

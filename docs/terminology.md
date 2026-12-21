@@ -32,7 +32,7 @@
 | 头像/幻境小图 | portrait / render_field_portrait | 主要式神与幻境可选 `{offset_x,offset_y,scale,rotate,frame}`，与大卡变换独立并随版本共享；`frame=false` 省略斜框。幻境 `scale` 缺省为 2.0（式神仍为 1.0），使用独立 `幻境小图` 布局，不画派系，叠加高光与框线；右下角为耐久大图标与固定白色数值；衍生物式神不使用 |
 | 爆能 | burst | 大卡临时带符号整数，绝对值最多 10 位；0/缺省不绘制。仅战斗/法术/形态/幻境支持，式神/协战忽略；WebGUI 输入仅非正整数。以独立 pos 定位于卡牌右上角，旧等级相对 offset 加载时迁移并保留微调；白字能量大图标，不持久化 |
 | 特殊状态 | status | 大卡临时字段：None/bless/eclipse/bond/curse/radiance/nightmare/eternal/endless/unused/multi_status/shown，对应 badges 中文资源；以等级锚点 + offset 定位，icon_size 控制大小。可越出基础画布并纳入紧致边界，不持久化 |
-| 对局式神 | entity / render_entity | 96×144 小卡，来源限式神/形态/觉醒；等级 0–3，0 仅底框与卡图。边框支持 norm/blue/black/red 四色，state 可临时覆盖，缺省继承大卡框品、未设置则为 norm。power/health 非负，combat_power/shield 可负；四色字段缺省白，可 red/green/purple。负战力/负护甲分别用 `sign_size_minus` 调减号尺寸，缺省为字号一半。`art_scale` 独立控制小卡原画缩放，偏移沿用大卡并将大卡框内透明视窗中心对齐小卡中心，随后默认上移视窗高度的 2%；`art_offset_x/art_offset_y` 为 ±4096 内的临时追加偏移，缺省 0，原生放大时等比缩放，不写卡牌数据。觉醒牌可用可选 `entity_shikigami` 让桌面编辑器按同所属衍生式神计算默认基础身材，缺省跟随 `shikigami`；不影响归属、卡图、渲染核心或 BWPro 调用 |
+| 对局式神 | entity / render_entity | 96×144 小卡，来源限式神/形态/觉醒；等级 0–3，0 仅底框与卡图。边框支持 norm/blue/black/red 四色，state 可临时覆盖，缺省继承大卡框品、未设置则为 norm。power/health 非负，combat_power/shield 可负；四色字段缺省白，可 red/green/purple。负战力/负护甲分别用 `sign_size_minus` 调减号尺寸，缺省为字号一半。卡牌 `entity_art={offset_x,offset_y,scale,rotate}` 保存独立小卡变换并随版本共享；对应 state 的 `art_offset_x/art_offset_y/art_scale/art_rotate` 可临时覆盖。偏移沿用大卡并将大卡框内透明视窗中心对齐小卡中心，默认上移视窗高度 2%，小卡旋转在大卡角度上追加；原生放大等比适配。觉醒牌可用可选 `entity_shikigami` 选择同所属衍生式神的默认基础身材，缺省跟随 `shikigami` |
 | 右上组件 | energy / countdown | 均为非负整数、含 0；energy 黄字，countdown 白字。前端互斥，渲染库允许共存且 countdown 后绘制；气绝保留 energy、隐藏 countdown |
 | 气绝组件 | defeated_countdown | 非负整数（含 0，供复活过渡帧）或精确字符串 `infinity`；白字，永久气绝经 `numbers/white_inf.png` 绘制 ∞；最后绘制 |
 
@@ -55,9 +55,9 @@
 | 自动编号 | store 在保存/上传时为空白 ID 补号；完整规则见 `AGENTS.md` 与 `docs/integration.md`。衍生牌与衍生物式神共用 51–99，从两端取号；中立非协战牌从 19999999 递减 |
 | 卡名与文件名脱钩 | YAML 文件名任意，name 是显示与引用口径；主要式神改名联动更新同项目引用。历史无 ID 且按卡名命名的文件在改名时同步重命名，响应带新 stem |
 | 名称合法性 | 拒绝空名、首尾空白、路径分隔符、Windows 非法字符/保留设备名、控制字符、`.`/`..` 与点结尾；项目名 `mechanisms` 保留 |
-| 版本日期 | 卡牌/机制 `version_date=YYYYMMDD`；卡牌按 id+name、机制按 name 归组，卡牌同组共享 layout/artwork/portrait；新版本文件名 `基础stem@日期` |
+| 版本日期 | 卡牌/机制 `version_date=YYYYMMDD`；卡牌按 id+name、机制按 name 归组，卡牌同组共享 layout/artwork/portrait/entity_art；新版本文件名 `基础stem@日期` |
 | 引擎段 | 与 BWPro 对齐的卡牌字段；level/rarity 可缺省表示无等级/无稀有度，协战所属为 shikigami1/2，衍生物式神用 shikigami；衍生牌在新建时用 token 选定并默认无稀有度 |
-| 渲染段 | `artwork.images[]={path,offset_x,offset_y,scale,rotate}`，均可缺省；path 缺省为 `<id 或卡名>.png`。主要式神与幻境另有 portrait，单卡另有稀疏 layout |
+| 渲染段 | `artwork.images[]={path,offset_x,offset_y,scale,rotate}`，均可缺省；path 缺省为 `<id 或卡名>.png`。主要式神与幻境另有 portrait；小卡有 entity_art；单卡另有稀疏 layout |
 | 布局配置 | 统一读写 `$HOME/.bwpdiy/layout.json`；六类型按类型 × 框品解耦，单卡再稀疏覆盖。对局式神、幻境小图与机制为独立段，不参与六类型传播；布局页两类小卡均 2 倍显示 |
 | 扩展选项 | 「手动调整布局」控制布局页与单卡布局入口；「扩展功能」控制制作页对局临时状态、N/无稀有度、无等级、派系/内嵌派系样式及主要式神头像/幻境小图控件。关闭只隐藏控件，不清值；派系“默认样式”偏好仅存浏览器并用于新建作品 |
 

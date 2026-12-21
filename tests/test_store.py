@@ -1305,21 +1305,23 @@ def test_entity_shikigami_schema_and_derived_group_stats(lib):
 
 
 def test_save_propagates_shared_layout_and_artwork(lib):
-    """同组共享 layout/artwork：保存任一版本同步到其他版本；键删除同样同步。"""
+    """同组共享布局、大卡与小卡卡图：保存任一版本同步，键删除同样同步。"""
     create_project(lib, "山风")
     card = {**FIGHT, "id": "19999999", "shikigami": ""}
     save_card(lib, "山风", "斩", card)
     save_card(lib, "山风", "斩@20260102", {**card, "version_date": "20260102"})
     v2 = {**card, "version_date": "20260102",
           "layout": {"elements": {"name": {"pos": [1, 2]}}},
-          "artwork": {"images": [{"path": "a.png", "offset_x": 5}]}}
+          "artwork": {"images": [{"path": "a.png", "offset_x": 5}]},
+          "entity_art": {"offset_x": 7, "offset_y": -3, "scale": 1.2, "rotate": 15}}
     save_card(lib, "山风", "斩@20260102", v2)
     old = load_card(lib, "山风", "斩")
-    assert old["layout"] == v2["layout"] and old["artwork"] == v2["artwork"]
-    # 老版本再保存（无 layout/artwork）：同步删除新版本的这两段
+    for field in ("layout", "artwork", "entity_art"):
+        assert old[field] == v2[field]
     save_card(lib, "山风", "斩", card)
     new = load_card(lib, "山风", "斩@20260102")
-    assert "layout" not in new and "artwork" not in new
+    for field in ("layout", "artwork", "entity_art"):
+        assert field not in new
 
 
 def test_field_accepts_independent_portrait_schema():

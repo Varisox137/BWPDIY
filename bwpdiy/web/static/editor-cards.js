@@ -37,6 +37,7 @@ function undoLast() {  // 撤回上次修改（撤回动作本身不入栈）
   cDirty = true;  // 保守标脏：不逐一比对是否恰好回到已保存态
   buildForm();
   scheduleCardPreview();
+  scheduleBattlePreview();
 }
 function undoAll() {  // 撤回全部修改 = 恢复到上次保存/加载的状态
   if (!formData || !cardData) return;
@@ -47,6 +48,7 @@ function undoAll() {  // 撤回全部修改 = 恢复到上次保存/加载的状
   cDirty = false;
   buildForm();
   scheduleCardPreview();
+  scheduleBattlePreview();
 }
 let cDirty = false;
 let contentRev = 0;  // 写盘响应返回时识别期间是否又有键盘/程序化编辑
@@ -929,8 +931,8 @@ async function cPreviewPortrait(withForm) {
 }
 
 // ---- 卡图/头像/幻境小图/对局小卡鼠标操作（布局 tab 画布交互在 #l-preview 上，不受影响）----
-// 左键拖拽=偏移（拖拽方向=图片移动方向）；大卡/头像支持滚轮缩放、右键按住+滚轮旋转，
-// 对局小卡仅拖拽偏移。数值双向同步右侧输入框；大卡/头像计入撤回并置脏，小卡保持临时状态。
+// 左键拖拽=偏移（拖拽方向=图片移动方向），滚轮=缩放，右键按住+滚轮=旋转。
+// 数值双向同步右侧输入框；三种卡图编辑均计入撤回并置脏。
 // 预览按通道合并到动画帧，在途期间只留最新待办、不排队回放
 // 机制编辑态或不支持小图的卡牌不响应；缺省图（<id 或卡名>.png）同样可调
 const mousePreviewFrames = {art: 0, portrait: 0, entity: 0};
@@ -963,10 +965,6 @@ function flushMousePreview(channel) {
   });
 }
 function afterMouseEdit(channel) {
-  if (channel === 'entity') {
-    scheduleMousePreview(channel);
-    return;
-  }
   noteEdit();
   cDirty = true;
   const d = document.getElementById('c-dirty');
@@ -1005,14 +1003,16 @@ function artMouseChannel(img) {
     return src[k] ?? (k === 'scale' ? 1 : 0);
   };
   const set = (k, v) => {
-    if (isEntity) battleEntityState[`art_${k}`] = v;
-    else if (isPortrait) formData.portrait = {...(formData.portrait || {}), [k]: v};
-    else ensureArtFirst()[k] = v;
+    if (isEntity) setBattleEntityField(`art_${k}`, v);
+    else {
+      if (isPortrait) formData.portrait = {...(formData.portrait || {}), [k]: v};
+      else ensureArtFirst()[k] = v;
+      afterMouseEdit(channel);
+    }
     const inp = document.getElementById(`${channel}-${k}`);
     if (inp) { inp.value = v; inp._cur = v; }  // 回写输入框（_cur 为手动提交的回退基准）
-    afterMouseEdit(channel);
   };
-  return {get, set, channel, wheel: !isEntity};
+  return {get, set, channel, wheel: true};
 }
 function bindArtMouse(img) {
   let dragStart = null, dragMoved = false;
@@ -1333,6 +1333,10 @@ function buildForm() {
       value => setBattleEntityField('art_offset_x', value), -4096, 'entity-offset_x', false, 4096);
     battleNumberRow(advanced, '小卡偏移Y', battleEntityState.art_offset_y,
       value => setBattleEntityField('art_offset_y', value), -4096, 'entity-offset_y', false, 4096);
+    artRow(advanced, '小卡缩放', battleEntityState.art_scale,
+      value => setBattleEntityField('art_scale', value), 0, null, 0.01, 0.01, ['entity-scale']);
+    artRow(advanced, '小卡旋转', battleEntityState.art_rotate,
+      value => setBattleEntityField('art_rotate', value), 0, null, 1, null, ['entity-rotate']);
   }
   const l = document.createElement('label');
   l.textContent = '描述 ';
@@ -1751,7 +1755,7 @@ function validateCardJS(d) {
     errors.push('字段 text_font_size：描述文本字号必须是 1–128 的整数');
   }
   (STATS_BY_TYPE[t] || []).forEach(f => allowed.add(`${f}_color`));  // 数值变色伴随字段
-  if (t === '式神') ['faction', 'frame_variant', 'level', 'faction_style', 'portrait', 'shikigami', 'special_type', ...STATS_BY_TYPE['式神']].forEach(f => allowed.add(f));
+  if (t === '式神') ['faction', 'frame_variant', 'level', 'faction_style', 'portrait', 'entity_art', 'shikigami', 'special_type', ...STATS_BY_TYPE['式神']].forEach(f => allowed.add(f));
   else {
     // 协战白名单：shikigami 移除，改为可选 shikigami1/shikigami2（与 store schema 同口径）
     const base = ['level', 'rarity', 'special_type', ...STATS_BY_TYPE[t]];
@@ -1761,6 +1765,7 @@ function validateCardJS(d) {
     if (EVOLVE_TYPES.has(t)) {
       allowed.add('evolve');
       allowed.add('entity_shikigami');
+      allowed.add('entity_art');
     }
     if (FRAME_VARIANT_TYPES.has(t)) allowed.add('frame_variant');
     if (t === '幻境') allowed.add('portrait');
@@ -1778,6 +1783,20 @@ function validateCardJS(d) {
       } else if (!sec || typeof sec !== 'object' || Array.isArray(sec) ||
                  Object.values(sec).some(v => !v || typeof v !== 'object' || Array.isArray(v))) {
         errors.push(`字段 layout.${k}：必须是「名称 → 键值映射」的映射`);
+      }
+    }
+  }
+  if ('entity_art' in d) {
+    const art = d.entity_art;
+    if (!art || typeof art !== 'object' || Array.isArray(art)) errors.push('字段 entity_art：必须是映射');
+    else for (const [key, value] of Object.entries(art)) {
+      if (!['offset_x', 'offset_y', 'scale', 'rotate'].includes(key)) {
+        errors.push(`字段 entity_art.${key}：未知键`);
+      } else if (typeof value !== 'number' || !Number.isFinite(value)) {
+        errors.push(`字段 entity_art.${key}：必须是有限数字`);
+      } else if (key === 'scale' && value <= 0) errors.push('字段 entity_art.scale：必须是正数');
+      else if (key !== 'scale' && Math.abs(value) > 4096) {
+        errors.push(`字段 entity_art.${key}：绝对值不得超过 4096`);
       }
     }
   }

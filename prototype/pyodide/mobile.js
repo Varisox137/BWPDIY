@@ -62,17 +62,17 @@ const BWPDiyMobile = (() => {
 
   function initializePrecisionControls() {
     const fineInput = document.getElementById("fine-adjustment");
-    const controls = [...document.querySelectorAll('input[type="number"][data-art], input[type="number"][data-portrait]')];
+    const controls = [...document.querySelectorAll('input[type="number"][data-art], input[type="number"][data-portrait], input[type="number"][data-entity-art]')];
     const updateSteps = () => {
       for (const input of controls) {
-        const key = input.dataset.art || input.dataset.portrait;
+        const key = input.dataset.art || input.dataset.portrait || input.dataset.entityArt;
         input.step = String(BWPDiyUI.precisionStep(key, fineInput.checked));
       }
     };
     fineInput.addEventListener("change", updateSteps);
     updateSteps();
     for (const input of controls) {
-      const key = input.dataset.art || input.dataset.portrait;
+      const key = input.dataset.art || input.dataset.portrait || input.dataset.entityArt;
       const group = document.createElement("span");
       group.className = "precision-stepper";
       for (const [direction, label] of [[-1, "−"], [1, "+"]]) {

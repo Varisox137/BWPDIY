@@ -6,8 +6,19 @@ from PIL import Image, ImageChops, ImageDraw
 
 from bwpdiy.render import entity_eligible, render_entity, validate_entity_state
 from bwpdiy.render.assets import get_library
-from bwpdiy.render.entity import _DEFAULT_LAYOUT
+from bwpdiy.render.entity import _DEFAULT_LAYOUT, _card_state
 from bwpdiy.render.pipeline import _normalize_frame
+
+
+def test_entity_art_defaults_and_temporary_overrides():
+    card = {"entity_art": {"offset_x": 7, "offset_y": -3, "scale": 1.5, "rotate": 30}}
+    state = _card_state(card, {})
+    assert [state["art_offset_x"], state["art_offset_y"],
+            state["art_scale"], state["art_rotate"]] == [7, -3, 1.5, 30]
+    overridden = _card_state(card, {"art_offset_x": 2, "art_scale": 2,
+                                    "art_rotate": -10})
+    assert [overridden["art_offset_x"], overridden["art_offset_y"],
+            overridden["art_scale"], overridden["art_rotate"]] == [2, -3, 2, -10]
 
 
 def make_card(sample_art, **kw):
@@ -66,6 +77,7 @@ def test_validate_entity_state_defaults_and_discards_unknown_keys():
         "art_scale": 1.0,
         "art_offset_x": 0,
         "art_offset_y": 0,
+        "art_rotate": 0,
         "power_color": None,
         "health_color": None,
         "combat_power_color": None,

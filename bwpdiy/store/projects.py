@@ -10,7 +10,7 @@
 多版本（v1.6.0）：每版本一个 yaml 文件，「新版本」创建的文件名为 基础stem@YYYYMMDD
 （无 @ 的旧文件=单版本，不强制迁移命名）。version_date 保存时校验合法日期、留空填当天。
 卡牌按 id+name 均相同归组（id 缺省按空串），机制按 name 归组；数量限制按组数计。
-同组各版本共享 layout、artwork 与 portrait：保存任一版本后同步到组内其他版本。
+同组各版本共享 layout、artwork、portrait 与 entity_art：保存任一版本后同步到组内其他版本。
 退出时 cleanup_unused_images 删除各项目 images/ 下无引用的图片（含缺省 <id 或卡名>.png 引用）。
 """
 
@@ -639,13 +639,13 @@ def _rewrite_references(library: Path, pdir: Path, exclude: Path, old: str, new:
 
 
 def _propagate_shared(pdir: Path, sub: str, saved_path: Path, data: dict) -> None:
-    """同组各版本共享 layout、artwork 与 portrait：保存任一版本后同步到
+    """同组各版本共享 layout、artwork、portrait 与 entity_art：保存任一版本后同步到
     组内其他版本（有则覆盖、无则删除；内容相同跳过写盘）。"""
     for p, sibling in _card_group(pdir, sub, _group_key(data)):
         if p == saved_path:
             continue
         changed = False
-        for field in ("layout", "artwork", "portrait"):
+        for field in ("layout", "artwork", "portrait", "entity_art"):
             if field in data:
                 if sibling.get(field) != data[field]:
                     sibling[field] = data[field]

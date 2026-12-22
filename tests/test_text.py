@@ -16,6 +16,26 @@ def test_semantic_tokenizer_includes_shikigami_and_domain_words():
     assert "派系" in tokenize_text("改变一个式神派系直到其气绝")
 
 
+def test_semantic_tokenizer_keeps_numbers_and_classifiers_whole():
+    from bwpdiy.render.semantic import DEFAULT_LEXICON, tokenize_text
+    assert tokenize_text("20点伤害，三次出击，2名式神与两名式神，一回合10点") == [
+        "20点", "伤害", "，", "三次", "出击", "，", "2名", "式神", "与",
+        "两名", "式神", "，", "一回合", "10点",
+    ]
+    assert tokenize_text("20/10") == ["20", "/", "10"]
+    assert tokenize_text("二十点") == ["二十点"]
+    for classifier in ("种", "个", "名", "点", "次", "位", "张", "项"):
+        assert tokenize_text(f"2{classifier}") == [f"2{classifier}"]
+
+    def chars(text):
+        return [("char", char, False) for char in text]
+
+    for left, right in (("造成2", "0点伤害"), ("造成20", "点伤害"),
+                        ("三次攻击和20回", "合造成伤害")):
+        assert DEFAULT_LEXICON.count_line_splits([chars(left), chars(right)]) == 1
+    assert DEFAULT_LEXICON.count_line_splits([chars("造成20点"), chars("伤害")]) == 0
+
+
 def _wrapped_plain(lib, text, width_text="甲乙"):
     from bwpdiy.render.text import _layout_at_size, _plain, parse_items
     font = lib.font("desc", 36)

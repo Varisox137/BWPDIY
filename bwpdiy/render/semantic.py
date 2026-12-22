@@ -1,4 +1,4 @@
-"""轻量中文领域分词：正向最长匹配，仅用于自动换行的软评分。"""
+"""轻量中文领域分词：正向最长匹配与数词量词识别，仅用于自动换行的软评分。"""
 
 _DOMAIN_TERMS = frozenset("""
 敌方 己方 双方 我方 式神 派系 牌手 卡牌 手牌 牌库 战斗区 准备区 战斗 伤害 护甲 破甲
@@ -23,6 +23,46 @@ _SHIKIGAMI_TERMS = frozenset("""
 
 BUILTIN_TERMS = _DOMAIN_TERMS | _SHIKIGAMI_TERMS
 
+_NUMERALS = frozenset("0123456789零〇一二三四五六七八九十百千万亿两")
+_CLASSIFIERS = tuple(sorted((
+    "回合", "点", "次", "名", "张", "个", "位", "层", "枚", "种", "段", "只", "条",
+    "件", "项", "步", "轮", "刀", "击", "份", "队", "组", "副", "颗", "滴", "片", "根", "座",
+    "本", "册", "套", "阵", "场", "局",
+), key=len, reverse=True))
+
+
+def _is_numeral(char):
+    return char is not None and char in _NUMERALS
+
+
+def _numeric_match_length(chars, start):
+    if start >= len(chars) or not _is_numeral(chars[start]):
+        return 0
+    end = start + 1
+    while end < len(chars) and _is_numeral(chars[end]):
+        end += 1
+    for classifier in _CLASSIFIERS:
+        size = len(classifier)
+        part = chars[end:end + size]
+        if len(part) == size and all(part) and "".join(part) == classifier:
+            return end - start + size
+    return end - start if end - start > 1 else 0
+
+
+def _numeric_split(left, right):
+    start = len(left)
+    while start and _is_numeral(left[start - 1]):
+        start -= 1
+    if start < len(left):
+        return bool(right and (_is_numeral(right[0]) or any(
+            right.startswith(classifier) for classifier in _CLASSIFIERS)))
+    for classifier in _CLASSIFIERS:
+        for cut in range(1, len(classifier)):
+            if (left.endswith(classifier[:cut]) and right.startswith(classifier[cut:])
+                    and _is_numeral(left[-cut - 1:-cut])):
+                return True
+    return False
+
 
 class SemanticLexicon:
     def __init__(self, extra_terms=()):
@@ -36,6 +76,9 @@ class SemanticLexicon:
         )
 
     def _match_length(self, chars, start):
+        numeric = _numeric_match_length(chars, start)
+        if numeric:
+            return numeric
         for length in range(min(self.max_length, len(chars) - start), 1, -1):
             part = chars[start:start + length]
             if all(part) and "".join(part) in self.terms:
@@ -70,8 +113,9 @@ class SemanticLexicon:
                 continue
             left_text = "".join(value for kind, value, _ in left if kind == "char")
             right_text = "".join(value for kind, value, _ in right if kind == "char")
-            count += any(left_text.endswith(prefix) and right_text.startswith(suffix)
-                         for prefix, suffix in self.split_pairs)
+            count += (_numeric_split(left_text, right_text)
+                      or any(left_text.endswith(prefix) and right_text.startswith(suffix)
+                             for prefix, suffix in self.split_pairs))
         return count
 
 

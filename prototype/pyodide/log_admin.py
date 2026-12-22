@@ -18,6 +18,8 @@ LOG_PATTERN = "bwpdiy-*.log"
 
 
 def write_terminal_secret(text: str) -> bool:
+    if os.environ.get("BWPDIY_TEST_MODE") == "1" or "PYTEST_CURRENT_TEST" in os.environ:
+        return False
     target = "CON" if os.name == "nt" else "/dev/tty"
     try:
         with open(target, "w", encoding="utf-8") as terminal:

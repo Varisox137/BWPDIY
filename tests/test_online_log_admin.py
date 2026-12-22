@@ -20,6 +20,18 @@ def make_logs(tmp_path: Path):
     return current
 
 
+def test_test_mode_never_writes_log_token_to_terminal(monkeypatch):
+    import prototype.pyodide.log_admin as log_admin
+
+    monkeypatch.setenv("BWPDIY_TEST_MODE", "1")
+
+    def forbidden_open(*args, **kwargs):
+        raise AssertionError("测试模式不得打开交互终端")
+
+    monkeypatch.setattr("builtins.open", forbidden_open)
+    assert log_admin.write_terminal_secret("不应出现的提取码") is False
+
+
 def test_log_service_auth_listing_preview_and_filename_boundary(tmp_path, monkeypatch):
     import prototype.pyodide.log_admin as log_admin
 

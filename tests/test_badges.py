@@ -601,34 +601,20 @@ def test_render_field_portrait_uses_dedicated_frame_and_glow(assets_dir, monkeyp
                               _field_durability_elem(), glow="off")
 
 
-def test_field_portrait_derives_low_glow_from_single_asset(assets_dir, monkeypatch):
+def test_field_portrait_uses_only_dedicated_frame_asset(assets_dir, monkeypatch):
     from bwpdiy.render.portrait import render_field_portrait
     lib = AssetLibrary(assets_dir)
     original = lib.portrait
 
-    def without_low_asset(name):
-        if name == "field_highlight_low":
-            raise AssertionError("低泛光应由银框 alpha 派生")
+    def dedicated_assets_only(name):
+        if name in {"frame_1", "field_highlight_low"}:
+            raise AssertionError("幻境小图只使用 field_highlight")
         return original(name)
 
-    monkeypatch.setattr(lib, "portrait", without_low_asset)
-    assert opaque(render_field_portrait(
-        lib, _field_frame_elem(), None, 5, _field_durability_elem(), glow=False)) > 0
-
-
-def test_field_portrait_does_not_overlay_portrait_frame(assets_dir, monkeypatch):
-    from bwpdiy.render.portrait import render_field_portrait
-    lib = AssetLibrary(assets_dir)
-    original = lib.portrait
-
-    def without_legacy_frame(name):
-        if name == "frame_1":
-            raise AssertionError("幻境小图不得叠加式神头像框")
-        return original(name)
-
-    monkeypatch.setattr(lib, "portrait", without_legacy_frame)
-    assert opaque(render_field_portrait(
-        lib, _field_frame_elem(), None, 5, _field_durability_elem())) > 0
+    monkeypatch.setattr(lib, "portrait", dedicated_assets_only)
+    for glow in (True, False):
+        assert opaque(render_field_portrait(
+            lib, _field_frame_elem(), None, 5, _field_durability_elem(), glow=glow)) > 0
 
 
 def test_field_portrait_optional_durability_parts(assets_dir):

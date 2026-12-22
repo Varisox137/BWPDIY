@@ -541,19 +541,14 @@ def test_field_portrait_options_share_one_row(tmp_path):
     declaration = "function fieldPortraitOptions(div, portrait, setOption)"
     assert declaration in script
     group = _extract_js(script, declaration)
-    select = _extract_js(script, "function selRowC(div, label, opts, val, set, map = null)")
     check = _extract_js(script, "function checkRowC(div, label, val, set)")
     driver = f"""
 const assert = require('node:assert');
 function element(tag) {{
   return {{tag, children: [], textContent: '',
-    appendChild(child) {{
-      this.children.push(child);
-      if (tag === 'select' && child.selected) this.value = child.value;
-    }}}};
+    appendChild(child) {{ this.children.push(child); }}}};
 }}
 const document = {{createElement: element}};
-{select}
 {check}
 {group}
 const div = element('div');

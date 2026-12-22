@@ -19,7 +19,6 @@ bwpdiy/
 └── __main__.py  # 编辑器入口
 assets/          # 运行时美术资源与归档
 library/         # 用户创作数据，不提交
-legacy/          # 只读旧版参考
 ```
 
 依赖方向为 render ← store ← web。基础包只依赖 Pillow；Web 依赖可选。技术栈为 Python 3.12+、uv、Pillow、PyYAML、FastAPI/Uvicorn、无构建 vanilla JS、pytest。
@@ -104,7 +103,5 @@ PYTHONIOENCODING=utf-8 ./.venv/Scripts/python.exe -m pytest -q
 
 ## 7. 后续事项
 
-- BWPro 现有卡牌可逐张补 `artwork` 并调 offset/scale；整段缺省即可居中渲染，无迁移阻塞。
-- BWPro 美术资产目录与卡图相对路径基准由调用方配置。
 - 赏金大角标待补素材与实现；`#sj` 小图标已可用。
-- 后续候选：项目备份/批量导出、多卡图管理、二期更多版型。
+- 后续候选：多卡图管理与更多版型。

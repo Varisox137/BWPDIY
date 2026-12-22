@@ -1365,17 +1365,25 @@ def test_field_portrait_default_scale_is_contextual(lib):
     create_project(lib, "项目", "051")
     base = {**FIELD, "shikigami": ""}
     save_card(lib, "项目", "默认小图", {**base, "name": "默认小图", "id": "19999999",
-                                      "portrait": {"scale": 2, "offset_x": 0, "frame": True}})
+                                      "portrait": {"scale": 2, "offset_x": 0, "frame": True,
+                                                   "icon": True, "number": True, "glow": True}})
     save_card(lib, "项目", "自定义小图", {**base, "name": "自定义小图", "id": "19999998",
-                                       "portrait": {"scale": 1, "offset_y": 0}})
+                                       "portrait": {"scale": 1, "offset_y": 0, "icon": False,
+                                                    "number": False, "glow": False}})
     assert "portrait" not in load_card(lib, "项目", "默认小图")
     assert load_card(lib, "项目", "自定义小图")["portrait"] == {"scale": 1}
 
 
 def test_field_accepts_independent_portrait_schema():
-    assert validate_card({**FIELD, "portrait": {"offset_x": 4, "scale": 1.2}}) == []
+    assert validate_card({**FIELD, "portrait": {"offset_x": 4, "scale": 1.2,
+                                                "icon": False, "number": True,
+                                                "glow": False}}) == []
     assert any("portrait" in error for error in validate_card(
         {**FIGHT, "portrait": {"scale": 1.2}}))
+    assert any("portrait.glow" in error for error in validate_card(
+        {**FIELD, "portrait": {"glow": "off"}}))
+    assert any("portrait.icon" in error for error in validate_card(
+        {**SHIKIGAMI, "portrait": {"icon": False}}))
 
 
 def test_save_propagates_shared_portrait_for_field(lib):

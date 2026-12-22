@@ -28,8 +28,8 @@
 | 文本区 | text_regions.desc | `center/width/height`，可选 `center_offset/obstacle_gap/icon_scale/padding`。四边内边距最低 4px，原生放大时等比缩放。当前字号排不下或文字实际像素与角标相交时，先逐 1px 上移居中锚点（至多半行高），上移无解才考虑缩宽或减小字号；所有行保持居中。stat 碰撞轮廓取 alpha≥128，候选换行行带仅外扩 1px，最终以文字与角标实际非透明像素是否相交为准 |
 | 成品导出 | tightest bbox | 大卡默认按全部可见元素透明边界裁齐，原尺寸返回；`crop=False` 返回工作画布。大卡、小卡、头像支持 `width/height` 原生重绘，规则见集成文档 |
 | 轮廓裁剪 | silhouette clip | 牌框先按 alpha≥128 取得实心轮廓并向内腐蚀 2px，再裁掉框外卡图，最后叠框与元素；探出框缘的元素不受影响 |
-| 双式神框 | duo_frame | 协战可选布尔字段，缺省不绘制。每槽位为底图/头像 → 内外斜框 → 派系标；资源 `duo/{back,frame_1,frame_2,highlight_1}.png`，槽位 2 高光旋转派生，派系复用 `factions/`。头像由 web 按所属式神注入内部 `_duo`，不进 schema |
-| 头像/幻境小图 | portrait / render_field_portrait | 主要式神与幻境可选 `{offset_x,offset_y,scale,rotate,frame}`，与大卡变换独立并随版本共享；`frame=false` 省略斜框。幻境 `scale` 缺省为 2.0（式神仍为 1.0），使用独立 `幻境小图` 布局，不画派系，叠加高光与框线；右下角为耐久大图标与固定白色数值；衍生物式神不使用 |
+| 双式神框 | duo_frame | 协战可选布尔字段，缺省不绘制。每槽位为底图/头像 → 内外斜框 → 派系标；资源 `portraits/{back,frame_1,frame_2,portrait_highlight}.png`，槽位 2 高光旋转派生，派系复用 `factions/`。头像由 web 按所属式神注入内部 `_duo`，不进 schema |
+| 头像/幻境小图 | portrait / render_field_portrait | 主要式神与幻境可选 `{offset_x,offset_y,scale,rotate,frame}`，与大卡变换独立并随版本共享；`frame=false` 省略斜框。幻境 `scale` 缺省为 2.0（式神仍为 1.0），使用独立 `幻境小图` 布局，不画派系；式神头像使用 `portrait_highlight`，幻境使用 `field_highlight`。幻境预览另有 `icon/number/glow` 布尔开关（均缺省 true），分别控制耐久图标、固定白色数值与原始素材紫光；仅影响当前预览和导出，不置脏、不写入作品或备份；衍生物式神不使用 |
 | 爆能 | burst | 大卡临时带符号整数，绝对值最多 10 位；0/缺省不绘制。仅战斗/法术/形态/幻境支持，式神/协战忽略；WebGUI 输入仅非正整数。以独立 pos 定位于卡牌右上角，旧等级相对 offset 加载时迁移并保留微调；白字能量大图标，不持久化 |
 | 特殊状态 | status | 大卡临时字段：None/bless/eclipse/bond/curse/radiance/nightmare/eternal/endless/unused/multi_status/shown，对应 badges 中文资源；以等级锚点 + offset 定位，icon_size 控制大小。可越出基础画布并纳入紧致边界，不持久化 |
 | 对局式神 | entity / render_entity | 96×144 小卡，来源限式神/形态/觉醒；等级 0–3，0 仅底框与卡图。边框支持 norm/blue/black/red 四色，state 可临时覆盖，缺省继承大卡框品、未设置则为 norm。power/health 非负，combat_power/shield 可负；四色字段缺省白，可 red/green/purple。负战力/负护甲分别用 `sign_size_minus` 调减号尺寸，缺省为字号一半。卡牌 `entity_art={offset_x,offset_y,scale,rotate}` 保存独立小卡变换并随版本共享；对应 state 的 `art_offset_x/art_offset_y/art_scale/art_rotate` 可临时覆盖。偏移沿用大卡并将大卡框内透明视窗中心对齐小卡中心，默认上移视窗高度 2%，小卡旋转在大卡角度上追加；原生放大等比适配。觉醒牌可用可选 `entity_shikigami` 选择同所属衍生式神的默认基础身材，缺省跟随 `shikigami` |

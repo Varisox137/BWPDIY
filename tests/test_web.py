@@ -299,6 +299,11 @@ def test_field_portrait_layout_section_and_preview(client):
     base = client.post("/api/field-portrait-preview", json={"durability": 5})
     assert base.status_code == 200 and base.headers["content-type"] == "image/png"
     assert "x-crop-offset" in base.headers
+    minimal = client.post("/api/field-portrait-preview", json={
+        "durability": 5, "icon": False, "number": False, "glow": False})
+    assert minimal.status_code == 200 and minimal.content != base.content
+    assert client.post("/api/field-portrait-preview", json={
+        "durability": 5, "glow": "off"}).status_code == 422
     moved = client.post("/api/field-portrait-preview", json={
         "durability": 5, "layout": field})
     assert moved.status_code == 200
@@ -530,6 +535,48 @@ def _run_node(tmp_path, driver: str):
     assert "OK" in r.stdout
 
 
+@pytest.mark.skipif(NODE is None, reason="node 不可用")
+def test_field_portrait_options_share_one_row(tmp_path):
+    script = _script()
+    declaration = "function fieldPortraitOptions(div, portrait, setOption)"
+    assert declaration in script
+    group = _extract_js(script, declaration)
+    select = _extract_js(script, "function selRowC(div, label, opts, val, set, map = null)")
+    check = _extract_js(script, "function checkRowC(div, label, val, set)")
+    driver = f"""
+const assert = require('node:assert');
+function element(tag) {{
+  return {{tag, children: [], textContent: '',
+    appendChild(child) {{
+      this.children.push(child);
+      if (tag === 'select' && child.selected) this.value = child.value;
+    }}}};
+}}
+const document = {{createElement: element}};
+{select}
+{check}
+{group}
+const div = element('div');
+const updates = [];
+fieldPortraitOptions(div, {{icon: false, number: true, glow: false}},
+  (key, value) => updates.push([key, value]));
+assert.strictEqual(div.children.length, 1);
+const row = div.children[0];
+assert.strictEqual(row.id, 'c-field-portrait-options');
+assert.strictEqual(row.children.length, 3);
+assert.deepStrictEqual(row.children.map(label => label.textContent.trim()),
+  ['幻境图标', '耐久数值', '紫光泛光']);
+assert.strictEqual(row.children[0].children[0].checked, false);
+assert.strictEqual(row.children[1].children[0].checked, true);
+const glow = row.children[2].children[0];
+assert.strictEqual(glow.type, 'checkbox');
+assert.strictEqual(glow.checked, false);
+glow.checked = true;
+glow.onchange();
+assert.deepStrictEqual(updates, [['glow', true]]);
+console.log('OK');
+"""
+    _run_node(tmp_path, driver)
 
 
 

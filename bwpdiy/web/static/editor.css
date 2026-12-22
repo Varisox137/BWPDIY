@@ -78,6 +78,8 @@ body { margin: 0; font-family: var(--ui-font); font-size: 13px; line-height: 1.5
   #c-form .art-row input[type="number"] { flex: 1 1 0; min-width: 48px; }
   #c-form .faction-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
   #c-form .faction-row select { min-width: 36px; }
+  #c-field-portrait-options { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+  #c-field-portrait-options > label { display: flex; align-items: center; gap: 3px; margin-top: 8px; white-space: nowrap; }
 
   /* ---- 布局设置 tab（沿用原 layout.html 样式约定） ---- */
   #l-sidebar, #l-props { width: 220px; padding: 8px; overflow-y: auto; background: #f3efe8; box-sizing: border-box; }

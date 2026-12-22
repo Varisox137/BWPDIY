@@ -4,8 +4,8 @@
     PYTHONIOENCODING=utf-8 ./.venv/Scripts/python.exe scripts/import_psd_assets.py
     PYTHONIOENCODING=utf-8 ./.venv/Scripts/python.exe scripts/import_psd_assets.py --sample-colors
 
-frames/rarity/factions 先清空重建；levels/stats/icons 只覆盖本脚本管理的文件，
-保留后续加入的八色勾玉、状态组件、逐条目派系图标和其他新资源。numbers/badges
+frames/factions 先清空重建；rarity 只重建普通版与 N，保留琉璃/百炼高清解包素材；
+levels/stats/icons 只覆盖本脚本管理的文件，保留后续加入的八色勾玉、状态组件、逐条目派系图标和其他新资源。numbers/badges
 不由本脚本管理；旧 signs、协战专用稀有度和无编号/墨染派系小标不再生成。
 legacy 归档（assets/legacy/）由本脚本生成的内容只有 rarity/N.png 与 factions/ 复制回。
 
@@ -157,9 +157,13 @@ def import_levels(out: Path | None = None) -> list[str]:
 
 
 def import_rarity() -> list[str]:
-    out = _reset_dir(ASSETS / "rarity")
+    out = ASSETS / "rarity"
+    out.mkdir(parents=True, exist_ok=True)
     logs = []
     for src_rel, name in RARITY_BANDS.items():
+        if name.endswith(("_blue", "_red")):
+            logs.append(f"rarity/{name}（保留高清解包素材）")
+            continue
         w, h = _crop_left_emblem(PSD / src_rel, out / name)
         logs.append(f"rarity/{name} {w}x{h}")
     shutil.copy2(LEGACY / "rarity" / "N.png", out / "N.png")

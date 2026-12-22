@@ -1442,15 +1442,18 @@ function buildForm() {
     artRow(div, '卡图旋转(°)', artFirst.rotate ?? 0, v => setArt('rotate', v), pv('rotate'), ps('rotate'), 5, null, ['art-rotate', 'portrait-rotate']);
   }
   if (portraitEligible(formData)) {
-    // 小图框开关（portrait.frame，缺省画框）：幻境关闭后仍保留白色耐久角标
-    const pf = (formData.portrait && typeof formData.portrait === 'object') ? formData.portrait.frame : undefined;
-    const frameLabel = formData.type === '幻境' ? '小图框' : '头像框';
-    checkRowC(div, frameLabel, pf !== false, v => {
+    const portrait = (formData.portrait && typeof formData.portrait === 'object') ? formData.portrait : {};
+    const setOption = (key, value, fallback, persistent = true) => {
       const p = {...(formData.portrait || {})};
-      if (v) delete p.frame; else p.frame = false;  // 缺省 true 不写进 yaml
+      if (value === fallback) delete p[key]; else p[key] = value;
       if (Object.keys(p).length) formData.portrait = p; else delete formData.portrait;
-      afterEdit(true);  // 小图框同时控制独立参数与预览显隐，需重建表单
-    });
+      if (persistent) afterEdit(key === 'frame'); else scheduleCardPreview();
+    };
+    checkRowC(div, formData.type === '幻境' ? '小图框' : '头像框', portrait.frame !== false,
+      v => setOption('frame', v, true));
+    if (formData.type === '幻境' && extOptions.marker && portrait.frame !== false) {
+      fieldPortraitOptions(div, portrait, (key, value, fallback) => setOption(key, value, fallback, false));
+    }
   }
   if (!inTutorial) div.appendChild(advanced);
   if (extOptions.layout) {
@@ -1653,6 +1656,15 @@ function checkRowC(div, label, val, set) {
   i.type = 'checkbox'; i.checked = val;
   i.onchange = () => set(i.checked);
   l.appendChild(i); div.appendChild(l);
+}
+function fieldPortraitOptions(div, portrait, setOption) {
+  const row = document.createElement('div');
+  row.id = 'c-field-portrait-options';
+  div.appendChild(row);
+  checkRowC(row, '幻境图标', portrait.icon !== false, v => setOption('icon', v, true));
+  checkRowC(row, '耐久数值', portrait.number !== false, v => setOption('number', v, true));
+  checkRowC(row, '紫光泛光', portrait.glow !== false,
+    v => setOption('glow', v, true));
 }
 function textLayoutRow(div) {
   const l = document.createElement('label');

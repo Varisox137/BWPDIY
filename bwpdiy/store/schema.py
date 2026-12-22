@@ -13,6 +13,7 @@ stat 数值字段口径与 render/badges.py `_STAT_MATRIX` 对齐（store 不 im
 
 主要式神与幻境可携带可选 portrait 小图变换段（{offset_x, offset_y, scale, rotate} + 可选布尔
 frame 框开关，全可缺省；协战双式神框取式神卡图作头像时套用变换，口径同 artwork）。
+幻境另有 icon/number/glow 布尔预览开关（缺省均 true），保存与备份前统一剔除。
 式神、形态与可觉醒类型另可携带 entity_art={offset_x,offset_y,scale,rotate} 小卡卡图变换。
 
 扩展功能字段（均可选）：level_color 勾玉颜色（yellow/cyan/purple/red/blue/brown/greyblue/orange，
@@ -315,14 +316,16 @@ def validate_card(data) -> list[str]:
     if "artwork" in data:
         errors += _validate_artwork(data["artwork"])
     if "portrait" in data:
-        errors += _validate_transform(data["portrait"], "portrait")
+        errors += _validate_transform(data["portrait"], "portrait",
+                                      allow_field_options=data.get("type") == "幻境")
     if "entity_art" in data:
         errors += _validate_transform(data["entity_art"], "entity_art", allow_frame=False)
     return errors
 
 
-def _validate_transform(t, field: str, allow_frame: bool = True) -> list[str]:
-    """小图变换：结构形状+数值类型，字段全可缺省；portrait 另允许 frame。"""
+def _validate_transform(t, field: str, allow_frame: bool = True,
+                        allow_field_options: bool = False) -> list[str]:
+    """小图变换：结构形状+数值类型，字段全可缺省；幻境另有组件开关与泛光样式。"""
     if not isinstance(t, dict):
         return [f"字段 {field}：必须是映射"]
     errors = []
@@ -333,10 +336,16 @@ def _validate_transform(t, field: str, allow_frame: bool = True) -> list[str]:
             errors.append(f"字段 {field}.{key}：绝对值不得超过 4096")
     if "scale" in t and (not _is_num(t["scale"]) or t["scale"] <= 0):
         errors.append(f"字段 {field}.scale：必须是正数")
-    if allow_frame and "frame" in t and not isinstance(t["frame"], bool):
-        errors.append(f"字段 {field}.frame：必须是布尔值（true/false）")
-    allowed = ("offset_x", "offset_y", "scale", "rotate", "frame") if allow_frame else (
-        "offset_x", "offset_y", "scale", "rotate")
+    allowed = ["offset_x", "offset_y", "scale", "rotate"]
+    if allow_frame:
+        allowed.append("frame")
+    if allow_field_options:
+        allowed += ["icon", "number", "glow"]
+    for key in ("frame", "icon", "number"):
+        if key in allowed and key in t and not isinstance(t[key], bool):
+            errors.append(f"字段 {field}.{key}：必须是布尔值（true/false）")
+    if "glow" in allowed and "glow" in t and not isinstance(t["glow"], bool):
+        errors.append(f"字段 {field}.glow：必须是布尔值（true/false）")
     for key in t:
         if key not in allowed:
             errors.append(f"字段 {field}.{key}：未知字段")
@@ -383,6 +392,8 @@ def _prune_transform(data: dict, default_scale=1, default_path=None) -> None:
         data.pop("scale", None)
     if data.get("frame") is True:
         data.pop("frame", None)
+    for key in ("icon", "number", "glow"):
+        data.pop(key, None)
     if default_path is not None and data.get("path") == default_path:
         data.pop("path", None)
 

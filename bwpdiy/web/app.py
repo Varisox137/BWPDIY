@@ -25,7 +25,7 @@ from bwpdiy import __version__
 from bwpdiy import updater
 from bwpdiy.changelog import CHANGELOG
 from bwpdiy.render.assets import get_library
-from bwpdiy.render.duo import render_field_portrait, render_portrait
+from bwpdiy.render.portrait import render_field_portrait, render_portrait
 from bwpdiy.render.entity import (
     entity_eligible, render_entity, validate_entity_layout, validate_entity_state)
 from bwpdiy.render.layout import (
@@ -394,7 +394,9 @@ def create_app(assets_dir: Path, static_dir: Path | None = None,
                 get_library(Path(assets_dir)), elements["duo_frame"],
                 {"path": str(_SAMPLE_ART)}, request.get("durability", 5),
                 elements["durability"], info=info,
-                width=request.get("width"), height=request.get("height"))
+                width=request.get("width"), height=request.get("height"),
+                with_icon=request.get("icon", True), with_number=request.get("number", True),
+                glow=request.get("glow", True))
         except Exception as e:
             raise HTTPException(422, f"渲染失败: {e}") from e
         ox, oy = info["crop_origin"]
@@ -597,8 +599,11 @@ def create_app(assets_dir: Path, static_dir: Path | None = None,
             lib = get_library(Path(assets_dir))
             with_frame = portrait.get("frame", True) is not False
             if ctype == "幻境":
-                img = render_field_portrait(lib, elem, art_ref, card_data["durability"],
-                                            durability_elem, with_frame=with_frame)
+                img = render_field_portrait(
+                    lib, elem, art_ref, card_data["durability"], durability_elem,
+                    with_frame=with_frame, with_icon=portrait.get("icon", True),
+                    with_number=portrait.get("number", True),
+                    glow=portrait.get("glow", True))
             else:
                 img = render_portrait(lib, elem, art_ref, card_data.get("faction"),
                                       faction_style=card_data.get("faction_style"),

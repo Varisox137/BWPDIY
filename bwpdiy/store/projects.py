@@ -496,7 +496,7 @@ def save_card(library: Path, project: str, card_name: str, data: dict) -> tuple[
     """
     pdir = _require_project(library, project)
     _check_name(card_name, "卡名")
-    data = dict(data)
+    data = prune_card_defaults(data)
     _expand_shorthand_id(pdir, data)
     errors = validate_card(data)
     if errors:

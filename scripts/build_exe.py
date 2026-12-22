@@ -91,40 +91,46 @@ def _datas_args() -> list[str]:
 
 def main() -> int:
     build_dir = ROOT / "build"
-    build_dir.mkdir(exist_ok=True)
-    build_time_path = build_dir / "build_time_utc.txt"
-    build_time_path.write_text(_utc_build_time() + "\n", encoding="utf-8")
-    args = [
-        str(ROOT / "scripts" / "launcher.py"),
-        "--name", EXE_NAME,
-        "--onefile",
-        "--noconfirm",
-        "--clean",
-        "--paths", str(ROOT),
-        "--distpath", str(ROOT / "dist"),
-        "--workpath", str(ROOT / "build"),
-        "--specpath", str(ROOT / "build"),
-    ]
-    args += _datas_args()
-    args += _add_data(build_time_path, "bwpdiy")
-    for module in HIDDEN_IMPORTS:
-        args += ["--hidden-import", module]
+    dist_dir = ROOT / "dist"
+    try:
+        build_dir.mkdir(exist_ok=True)
+        build_time_path = build_dir / "build_time_utc.txt"
+        build_time_path.write_text(_utc_build_time() + "\n", encoding="utf-8")
+        args = [
+            str(ROOT / "scripts" / "launcher.py"),
+            "--name", EXE_NAME,
+            "--onefile",
+            "--noconfirm",
+            "--clean",
+            "--paths", str(ROOT),
+            "--distpath", str(dist_dir),
+            "--workpath", str(build_dir),
+            "--specpath", str(build_dir),
+        ]
+        args += _datas_args()
+        args += _add_data(build_time_path, "bwpdiy")
+        for module in HIDDEN_IMPORTS:
+            args += ["--hidden-import", module]
 
-    PyInstaller.__main__.run(args)
+        PyInstaller.__main__.run(args)
 
-    releases = ROOT / "releases"
-    releases.mkdir(exist_ok=True)
-    src = ROOT / "dist" / f"{EXE_NAME}.exe"
-    dst = releases / src.name
-    shutil.copy2(src, dst)
-    _prune_releases(releases)
-    # sha256 校验文件（sha256sum 格式）：release 必附资产，客户端下载后比对（updater._verify_download）
-    digest = hashlib.sha256(dst.read_bytes()).hexdigest()
-    sha_path = dst.with_name(dst.name + ".sha256")
-    sha_path.write_text(f"{digest}  {dst.name}\n", encoding="utf-8")
-    print(f"已输出: {dst} ({dst.stat().st_size / 1024 / 1024:.1f} MB)")
-    print(f"校验文件: {sha_path}")
-    return 0
+        releases = ROOT / "releases"
+        releases.mkdir(exist_ok=True)
+        src = dist_dir / f"{EXE_NAME}.exe"
+        dst = releases / src.name
+        shutil.copy2(src, dst)
+        _prune_releases(releases)
+        # sha256 校验文件（sha256sum 格式）：release 必附资产，客户端下载后比对（updater._verify_download）
+        digest = hashlib.sha256(dst.read_bytes()).hexdigest()
+        sha_path = dst.with_name(dst.name + ".sha256")
+        sha_path.write_text(f"{digest}  {dst.name}\n", encoding="utf-8")
+        print(f"已输出: {dst} ({dst.stat().st_size / 1024 / 1024:.1f} MB)")
+        print(f"校验文件: {sha_path}")
+        return 0
+    finally:
+        for path in (build_dir, dist_dir):
+            if path.exists():
+                shutil.rmtree(path)
 
 
 if __name__ == "__main__":

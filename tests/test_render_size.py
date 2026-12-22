@@ -4,7 +4,7 @@ import pytest
 from PIL import Image
 
 from bwpdiy.render.assets import AssetLibrary
-from bwpdiy.render.duo import render_field_portrait, render_portrait
+from bwpdiy.render.portrait import render_field_portrait, render_portrait
 from bwpdiy.render.entity import render_entity
 from bwpdiy.render.layout import load_layouts
 from bwpdiy.render.pipeline import render_card

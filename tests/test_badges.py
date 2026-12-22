@@ -510,7 +510,7 @@ def test_duo_frame_slot_art_masked_and_faction(assets_dir, sample_art):
 
 def test_render_portrait_layers_and_scale(assets_dir, sample_art):
     """单槽位合成：空槽=底板+框+派系标有墨迹；头像注入生效；scale=2 比 1 大。"""
-    from bwpdiy.render.duo import render_portrait
+    from bwpdiy.render.portrait import render_portrait
     lib = AssetLibrary(assets_dir)
     elem = {"kind": "duo_frame", "pos": [91, 164]}
     art_ref = {"path": str(sample_art), "offset_x": 0, "offset_y": 0,
@@ -537,7 +537,7 @@ def _field_durability_elem():
 
 def test_render_field_portrait_durability_and_independent_transform(assets_dir, sample_art):
     """幻境小图：耐久、独立卡图变换和真实布局坐标均影响输出。"""
-    from bwpdiy.render.duo import render_field_portrait
+    from bwpdiy.render.portrait import render_field_portrait
     lib = AssetLibrary(assets_dir)
     art = {"path": str(sample_art), "offset_x": 0, "offset_y": 0,
            "scale": 1.0, "rotate": 0}
@@ -562,7 +562,7 @@ def test_render_field_portrait_durability_and_independent_transform(assets_dir, 
 
 def test_field_portrait_default_art_scale_is_two(assets_dir, sample_art):
     """幻境小图缺省卡图缩放为 2；显式 scale=1 仍保留旧构图。"""
-    from bwpdiy.render.duo import render_field_portrait
+    from bwpdiy.render.portrait import render_field_portrait
     lib = AssetLibrary(assets_dir)
     art = {"path": str(sample_art)}
     default = render_field_portrait(lib, _field_frame_elem(), art, 5, _field_durability_elem())
@@ -574,27 +574,81 @@ def test_field_portrait_default_art_scale_is_two(assets_dir, sample_art):
     assert list(default.get_flattened_data()) != list(single.get_flattened_data())
 
 
-def test_render_field_portrait_uses_highlight(assets_dir, monkeypatch):
-    """highlight_1 恢复参与幻境合成，禁用该素材应产生可见差异。"""
-    from bwpdiy.render.duo import render_field_portrait
+def test_render_field_portrait_uses_dedicated_frame_and_glow(assets_dir, monkeypatch):
+    from bwpdiy.render.portrait import render_field_portrait
     lib = AssetLibrary(assets_dir)
     base = render_field_portrait(lib, _field_frame_elem(), None, 5,
                                  _field_durability_elem())
-    original = lib.duo
-    def without_highlight(name):
+    assert list(base.get_flattened_data()) == list(render_field_portrait(
+        lib, _field_frame_elem(), None, 5, _field_durability_elem(), glow=True
+    ).get_flattened_data())
+    disabled = render_field_portrait(lib, _field_frame_elem(), None, 5,
+                                     _field_durability_elem(), glow=False)
+    assert base.size == disabled.size
+    assert list(base.get_flattened_data()) != list(disabled.get_flattened_data())
+    original = lib.portrait
+    def without_field_highlight(name):
         img = original(name)
-        if name == "highlight_1":
+        if name == "field_highlight":
             return Image.new("RGBA", img.size, (0, 0, 0, 0))
         return img
-    monkeypatch.setattr(lib, "duo", without_highlight)
+    monkeypatch.setattr(lib, "portrait", without_field_highlight)
     bare = render_field_portrait(lib, _field_frame_elem(), None, 5,
                                  _field_durability_elem())
     assert list(base.get_flattened_data()) != list(bare.get_flattened_data())
+    with pytest.raises(ValueError, match="泛光"):
+        render_field_portrait(lib, _field_frame_elem(), None, 5,
+                              _field_durability_elem(), glow="off")
+
+
+def test_field_portrait_derives_low_glow_from_single_asset(assets_dir, monkeypatch):
+    from bwpdiy.render.portrait import render_field_portrait
+    lib = AssetLibrary(assets_dir)
+    original = lib.portrait
+
+    def without_low_asset(name):
+        if name == "field_highlight_low":
+            raise AssertionError("低泛光应由银框 alpha 派生")
+        return original(name)
+
+    monkeypatch.setattr(lib, "portrait", without_low_asset)
+    assert opaque(render_field_portrait(
+        lib, _field_frame_elem(), None, 5, _field_durability_elem(), glow=False)) > 0
+
+
+def test_field_portrait_does_not_overlay_portrait_frame(assets_dir, monkeypatch):
+    from bwpdiy.render.portrait import render_field_portrait
+    lib = AssetLibrary(assets_dir)
+    original = lib.portrait
+
+    def without_legacy_frame(name):
+        if name == "frame_1":
+            raise AssertionError("幻境小图不得叠加式神头像框")
+        return original(name)
+
+    monkeypatch.setattr(lib, "portrait", without_legacy_frame)
+    assert opaque(render_field_portrait(
+        lib, _field_frame_elem(), None, 5, _field_durability_elem())) > 0
+
+
+def test_field_portrait_optional_durability_parts(assets_dir):
+    from bwpdiy.render.portrait import render_field_portrait
+    lib = AssetLibrary(assets_dir)
+    def draw(value=5, **options):
+        return list(render_field_portrait(
+            lib, _field_frame_elem(), None, value, _field_durability_elem(), **options
+        ).get_flattened_data())
+    bare = draw(with_icon=False, with_number=False)
+    assert draw(6, with_icon=False, with_number=False) == bare
+    assert draw(6, with_number=False) == draw(with_number=False)
+    assert draw(6, with_icon=False) != draw(with_icon=False)
+    assert draw(with_number=False) != bare
+    assert draw(with_icon=False) != bare
 
 
 def test_render_field_portrait_rejects_invalid_durability(assets_dir):
     """非法耐久不得被静默截断或转换，避免 BWPro 状态渲染错误。"""
-    from bwpdiy.render.duo import render_field_portrait
+    from bwpdiy.render.portrait import render_field_portrait
     lib = AssetLibrary(assets_dir)
     for value in (-1, True, 1.5, 10000000000):
         with pytest.raises(ValueError, match="耐久"):

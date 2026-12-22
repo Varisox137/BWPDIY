@@ -207,7 +207,7 @@ render_portrait(
 
 ```python
 from bwpdiy.render.assets import get_library
-from bwpdiy.render.duo import render_portrait
+from bwpdiy.render.portrait import render_portrait
 from bwpdiy.render.layout import load_layouts
 
 lib = get_library(assets)
@@ -241,11 +241,14 @@ render_field_portrait(
     width: int | None = None,
     height: int | None = None,
     info: dict | None = None,
+    with_icon: bool = True,
+    with_number: bool = True,
+    glow: bool = True,
 ) -> Image.Image
 ```
 
 ```python
-from bwpdiy.render.duo import render_field_portrait
+from bwpdiy.render.portrait import render_field_portrait
 
 layouts = load_layouts(assets)
 field_layout = layouts["幻境小图"]["elements"]
@@ -254,7 +257,7 @@ field = render_field_portrait(
 field.save("field_portrait.png")
 ```
 
-`art_ref` 使用独立于大卡 `artwork` 的小图变换，未提供 `art_ref.scale` 时缺省为 `2.0`，显式传值不受影响。`elem` 与 `durability_elem` 均取独立 `幻境小图` 布局，采用 2 倍实际画布坐标，分别控制底图中心和耐久中心，不再读取协战或大卡幻境布局。`durability` 为 0–9999999999 的非负整数，0 也绘制；右下角使用 `stats/intensity.png` 大图标和固定白色位图数字，入口不提供颜色参数，也不读取大卡 `durability_color`。小图不画派系标，按 `highlight_1` 高光、`frame_1` 框线顺序叠加。`with_frame=False` 省略高光与框线但保留菱形卡图与耐久。`width/height` 遵循相同的原生重绘规则，多位数会计入输出边界；可选 `info` 回填 `crop_origin`，供布局编辑器换算覆盖层坐标。多位数字统一按逐行实际墨迹的最小水平间距 `font_size/20` 拼接；布局页 2 倍显示时该间距也同步放大，不改变导出数值。
+`art_ref` 使用独立于大卡 `artwork` 的小图变换，未提供 `art_ref.scale` 时缺省为 `2.0`，显式传值不受影响。`elem` 与 `durability_elem` 均取独立 `幻境小图` 布局，采用 2 倍实际画布坐标，分别控制底图中心和耐久中心，不再读取协战或大卡幻境布局。`durability` 为 0–9999999999 的非负整数，0 也绘制；右下角使用 `stats/intensity.png` 大图标和固定白色位图数字，入口不提供颜色参数，也不读取大卡 `durability_color`。`with_icon=False` 只关闭图标，`with_number=False` 只关闭数值，两者可独立组合。小图不画派系标，仅使用专用 `field_highlight` 银框；`glow=True`（缺省）直接呈现原始解包素材的紫色泛光，`glow=False` 通过 alpha 去除紫色像素，两种状态尺寸与位置一致。`icon/number/glow` 均为临时预览参数，编辑器的保存与备份会剔除，不进入作品 YAML。`with_frame=False` 省略银框但保留菱形卡图及已启用的耐久组件。`width/height` 遵循相同的原生重绘规则，已绘制组件均计入输出边界；可选 `info` 回填 `crop_origin`，供布局编辑器换算覆盖层坐标。多位数字统一按逐行实际墨迹的最小水平间距 `font_size/20` 拼接；布局页 2 倍显示时该间距也同步放大，不改变导出数值。
 
 ## 6. 机制描述框 `render_mechanism`
 
@@ -338,7 +341,7 @@ from PIL import Image
 
 from bwpdiy.render import render_card, render_entity
 from bwpdiy.render.assets import get_library
-from bwpdiy.render.duo import render_portrait
+from bwpdiy.render.portrait import render_portrait
 from bwpdiy.render.layout import load_layouts
 from bwpdiy.render.mech import render_mechanism
 

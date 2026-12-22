@@ -391,7 +391,7 @@ def render_element(canvas: Image.Image, lib: AssetLibrary, name: str,
         # 头像数据 card["_duo"] 由 web 层按所属式神注入（内部键，不进 schema）
         if card.get("type") != "协战" or not card.get("duo_frame"):
             return canvas
-        from bwpdiy.render.duo import render_duo_frame
+        from bwpdiy.render.portrait import render_duo_frame
         return render_duo_frame(canvas, lib, elem, card)
     if kind == "text":
         # 点文本（卡名/脚注）：以 pos 为中心水平居中单行，不换行不做多边形排版

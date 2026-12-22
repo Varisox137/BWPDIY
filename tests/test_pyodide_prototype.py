@@ -1234,3 +1234,28 @@ if (assist.length !== 4 || !assist.includes('他式神灵咒')) throw new Error(
     bridge = (PROTOTYPE_DIR / "bridge.py").read_text(encoding="utf-8")
     assert "relevantMechanismTerms" in app and "semantic_terms" in app
     assert 'semantic_terms=payload.get("semantic_terms")' in bridge
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node 不可用")
+def test_online_field_portrait_preview_options_are_not_saved():
+    script = r"""
+const lib = require(process.argv[1]);
+const assert = require('node:assert');
+function work(name, portrait) {
+  return {schema: 1, project: '项目', state: {tab: 'card',
+    card: {type: '幻境', name, durability: 5}, artwork: {}, portrait,
+    entity_art: {}, entity: {}, mechanism: {}, width: ''}, artwork: null};
+}
+const backup = lib.makeLibraryBackup([
+  work('默认', {frame: true, icon: true, number: true, glow: true, scale: 2}),
+  work('自定义', {icon: false, number: false, glow: false}),
+], {});
+assert.strictEqual(backup.projects[0].cards[0].portrait, undefined);
+assert.strictEqual(backup.projects[0].cards[1].portrait, undefined);
+const restored = lib.decodeBackup(JSON.parse(JSON.stringify(backup)));
+assert.deepStrictEqual(restored.works[1].state.portrait, {});
+"""
+    result = subprocess.run(
+        [shutil.which("node"), "-e", script, str(PROTOTYPE_DIR / "library.js")],
+        capture_output=True, text=True, encoding="utf-8", timeout=10)
+    assert result.returncode == 0, result.stderr

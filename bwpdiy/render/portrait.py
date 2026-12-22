@@ -1,10 +1,10 @@
-"""协战双式神框（duo_frame）：牌框左上外侧叠加的双菱形头像组件。
+"""斜方框头像渲染：协战双头像、式神单头像与幻境小图。
 
-每槽位自底向上：黑底板 back（裁可见边，其 alpha 即菱形掩膜）→ 头像（cover 适配槽位盒，
-乘底板 alpha 裁菱形）→ 斜方框（突出高光 highlight_i + 框线 frame_i，同一偏移）→
+协战双式神框（duo_frame）位于牌框左上外侧。每槽位自底向上：黑底板 back（裁可见边，其 alpha 即菱形掩膜）→ 头像（cover 适配槽位盒，
+乘底板 alpha 裁菱形）→ 斜方框（portrait_highlight + 框线 frame_i）→
 派系小标（复用式神派系素材 factions/{color}_{style}.png，样式随式神 faction_style、
 缺省 2；无相/缺派系不画）。两槽位竖直对齐（x 一致），槽位2 只有竖直间距。
-duo 素材中底板带大范围半透明光晕，先按 alpha≥128 可见 bbox 裁边（_crop_visible）再 contain，
+portraits 素材中底板带大范围半透明光晕，先按 alpha≥128 可见 bbox 裁边（_crop_visible）再 contain，
 否则可见菱形相对底图中心偏移；高光/框线层只做 alpha>0 裁边以保持 PSD 层间配准
 （框线含刻意半透明的边，阈值裁边会切断其与高光的互相对齐）。
 
@@ -73,7 +73,7 @@ def render_duo_frame(canvas: Image.Image, lib: AssetLibrary,
     duo = card.get("_duo")
     slots = duo if isinstance(duo, list) else []
 
-    back = _crop_visible(lib.duo("back"))  # 裁可见边后等比 contain 进 back_size 方框
+    back = _crop_visible(lib.portrait("back"))  # 裁可见边后等比 contain 进 back_size 方框
     scale = back_size / max(back.size)
     back_box = (max(1, round(back.width * scale)), max(1, round(back.height * scale)))
     back_fit = back.resize(back_box, Image.Resampling.LANCZOS)
@@ -94,13 +94,13 @@ def render_duo_frame(canvas: Image.Image, lib: AssetLibrary,
         # 中心）；两层只做 alpha>0 裁边保持 PSD 配准；槽位2 高光 = 槽位1 旋转 180°）
         fo = frame_off if i == 0 else frame_off_2
         target = (center[0] + round(fo[0]), center[1] + round(fo[1]))
-        hi = lib.duo("highlight_1")
+        hi = lib.portrait("portrait_highlight")
         if i == 1:
             hi = hi.transpose(Image.Transpose.ROTATE_180)
         hi_dy = round(elem.get(f"highlight_dy_{i + 1}", 0))
         out = _paste_element(out, hi, (center[0], center[1] + hi_dy),
                              (frame_size, frame_size))
-        out = _paste_element(out, lib.duo(f"frame_{i + 1}"),
+        out = _paste_element(out, lib.portrait(f"frame_{i + 1}"),
                              target, (frame_size, frame_size))
         # 派系小标（复用式神派系素材，样式随式神 faction_style，缺省 2）
         if isinstance(slot, dict):
@@ -162,7 +162,7 @@ def render_portrait(lib: AssetLibrary, elem: dict, art_ref: dict | None,
     frame_off = elem.get("frame_offset") or [0, 0]
     faction_off = elem.get("faction_offset") or _DEFAULT_FACTION_OFFSET
 
-    back = _crop_visible(lib.duo("back"))
+    back = _crop_visible(lib.portrait("back"))
     bs = back_size / max(back.size)
     back_box = (max(1, round(back.width * bs)), max(1, round(back.height * bs)))
     back_fit = back.resize(back_box, Image.Resampling.LANCZOS)
@@ -183,11 +183,11 @@ def render_portrait(lib: AssetLibrary, elem: dict, art_ref: dict | None,
             out.alpha_composite(art, box)
     if not with_frame:
         return out
-    out = _paste_element(out, lib.duo("highlight_1"),
+    out = _paste_element(out, lib.portrait("portrait_highlight"),
                          (center[0],
                           center[1] + round(elem.get("highlight_dy_1", 0) * render_scale)),
                          (frame_size, frame_size))
-    out = _paste_element(out, lib.duo("frame_1"),
+    out = _paste_element(out, lib.portrait("frame_1"),
                          (center[0] + round(frame_off[0] * render_scale),
                           center[1] + round(frame_off[1] * render_scale)),
                          (frame_size, frame_size))
@@ -202,8 +202,8 @@ def render_portrait(lib: AssetLibrary, elem: dict, art_ref: dict | None,
 
 
 def _field_frame_component(lib: AssetLibrary, elem: dict, art_ref: dict | None,
-                           render_scale: float, with_frame: bool):
-    """按 2 倍小图布局生成底图+卡图+高光与框线组件。"""
+                           render_scale: float, with_frame: bool, glow: bool):
+    """按 2 倍小图布局生成底图、卡图与银框组件。"""
     scaled = scale_layout(elem, render_scale / 2)
     back_size = _size(scaled, "back_size", 112)
     frame_size = _size(scaled, "frame_size", 134)
@@ -212,7 +212,7 @@ def _field_frame_component(lib: AssetLibrary, elem: dict, art_ref: dict | None,
               frame_size // 2 + max(abs(round(frame_off[0])), abs(round(frame_off[1]))))
     side = ext * 2 + 16
     center = (side // 2, side // 2)
-    back = _crop_visible(lib.duo("back"))
+    back = _crop_visible(lib.portrait("back"))
     ratio = back_size / max(back.size)
     back_box = (max(1, round(back.width * ratio)), max(1, round(back.height * ratio)))
     back_fit = back.resize(back_box, Image.Resampling.LANCZOS)
@@ -230,14 +230,31 @@ def _field_frame_component(lib: AssetLibrary, elem: dict, art_ref: dict | None,
             art.putalpha(ImageChops.multiply(art.getchannel("A"),
                                              back_fit.getchannel("A")))
             out.alpha_composite(art, box)
+    frame_reference = None
     if with_frame:
-        out = _paste_element(out, lib.duo("highlight_1"), center,
-                             (frame_size, frame_size))
-        out = _paste_element(out, lib.duo("frame_1"),
-                             (center[0] + round(frame_off[0]),
-                              center[1] + round(frame_off[1])),
-                             (frame_size, frame_size))
-    bbox = out.getchannel("A").getbbox()
+        high = lib.portrait("field_highlight")
+        highlight = high
+        if not glow:
+            red, green, blue, alpha = high.split()
+            saturation = ImageChops.subtract(
+                ImageChops.lighter(ImageChops.lighter(red, green), blue),
+                ImageChops.darker(ImageChops.darker(red, green), blue))
+            purple = saturation.point(lambda v: 255 if v > 8 else 0)
+            highlight = high.copy()
+            highlight.putalpha(ImageChops.multiply(
+                alpha, purple.point(lambda v: 255 - v)))
+        bbox = high.getchannel("A").getbbox()
+        high = high.crop(bbox)
+        highlight = highlight.crop(bbox)
+        target = (center[0] + round(frame_off[0]), center[1] + round(frame_off[1]))
+        out = _paste_element(out, highlight, target, (frame_size, frame_size), trim=False)
+        frame_reference = _paste_element(
+            Image.new("RGBA", out.size, (0, 0, 0, 0)), high, target,
+            (frame_size, frame_size), trim=False)
+    alpha = out.getchannel("A")
+    if frame_reference is not None:
+        alpha = ImageChops.lighter(alpha, frame_reference.getchannel("A"))
+    bbox = alpha.getbbox()
     if bbox is None:
         raise ValueError("幻境小图框布局未产生可见内容")
     anchor = (center[0] - bbox[0], center[1] - bbox[1])
@@ -245,9 +262,11 @@ def _field_frame_component(lib: AssetLibrary, elem: dict, art_ref: dict | None,
 
 
 def _field_durability_component(lib: AssetLibrary, elem: dict, durability: int,
-                                render_scale: float):
+                                render_scale: float, with_icon: bool, with_number: bool):
     """按小图比例生成紧致耐久组件，返回组件、pos 锚点与缩放后布局。"""
     scaled = scale_layout(elem, render_scale / 2)
+    if not with_icon and not with_number:
+        return None, None, scaled
     icon_size = scaled["icon_size"]
     font_size = scaled["font_size"]
     num_offset = scaled.get("num_offset", [0, 0])
@@ -263,8 +282,9 @@ def _field_durability_component(lib: AssetLibrary, elem: dict, durability: int,
     original_pos = scaled.get("pos", [119, 119])
     scaled["pos"] = center
     probe = Image.new("RGBA", probe_size, (0, 0, 0, 0))
+    stat_part = None if with_icon and with_number else ("icon" if with_icon else "number")
     component = render_element(probe, lib, "durability", scaled,
-                               {"type": "幻境", "durability": durability})
+                               {"type": "幻境", "durability": durability}, stat_part=stat_part)
     bbox = component.getchannel("A").getbbox()
     if bbox is None:
         raise ValueError("耐久角标布局未产生可见内容")
@@ -276,33 +296,42 @@ def _field_durability_component(lib: AssetLibrary, elem: dict, durability: int,
 def render_field_portrait(lib: AssetLibrary, elem: dict, art_ref: dict | None,
                           durability: int, durability_elem: dict, scale: float = 2,
                           with_frame: bool = True, width: int | None = None,
-                          height: int | None = None, info: dict | None = None) -> Image.Image:
-    """幻境斜方框小图：独立布局与卡图变换，高光框线与固定白色耐久。"""
+                          height: int | None = None, info: dict | None = None,
+                          with_icon: bool = True, with_number: bool = True,
+                          glow: bool = True) -> Image.Image:
+    """幻境斜方框小图：独立布局与卡图变换，可选银框泛光、耐久图标和白色数值。"""
     if (isinstance(durability, bool) or not isinstance(durability, int)
             or not 0 <= durability <= 9999999999):
         raise ValueError("耐久必须是 0–9999999999 的整数")
+    if not isinstance(with_icon, bool) or not isinstance(with_number, bool):
+        raise ValueError("幻境图标与数值开关必须是布尔值")
+    if not isinstance(glow, bool):
+        raise ValueError("紫光泛光必须是布尔值")
 
     def draw(render_scale: float, exact_side: int | None = None):
         base, base_anchor, base_layout = _field_frame_component(
-            lib, elem, art_ref, render_scale, with_frame)
+            lib, elem, art_ref, render_scale, with_frame, glow)
         stat, stat_anchor, stat_layout = _field_durability_component(
-            lib, durability_elem, durability, render_scale)
+            lib, durability_elem, durability, render_scale, with_icon, with_number)
         base_pos = base_layout.get("pos", [91, 91])
-        stat_pos = stat_layout["pos"]
         base_box = [base_pos[0] - base_anchor[0], base_pos[1] - base_anchor[1]]
         base_box += [base_box[0] + base.width, base_box[1] + base.height]
-        stat_box = [stat_pos[0] - stat_anchor[0], stat_pos[1] - stat_anchor[1]]
-        stat_box += [stat_box[0] + stat.width, stat_box[1] + stat.height]
+        boxes = [base_box]
+        if stat is not None:
+            stat_pos = stat_layout["pos"]
+            stat_box = [stat_pos[0] - stat_anchor[0], stat_pos[1] - stat_anchor[1]]
+            stat_box += [stat_box[0] + stat.width, stat_box[1] + stat.height]
+            boxes.append(stat_box)
         reference = 91 * render_scale / 2
-        ext = max(abs(value - reference)
-                  for box in (base_box, stat_box) for value in box)
+        ext = max(abs(value - reference) for box in boxes for value in box)
         side = exact_side or max(1, round(ext * 2 + 16))
         shift = side / 2 - reference
         out = Image.new("RGBA", (side, side), (0, 0, 0, 0))
         out.alpha_composite(base, (round(shift + base_box[0]),
                                    round(shift + base_box[1])))
-        out.alpha_composite(stat, (round(shift + stat_box[0]),
-                                   round(shift + stat_box[1])))
+        if stat is not None:
+            out.alpha_composite(stat, (round(shift + stat_box[0]),
+                                       round(shift + stat_box[1])))
         return out, (-shift, -shift)
 
     default, origin = draw(scale)

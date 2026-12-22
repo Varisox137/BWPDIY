@@ -100,6 +100,7 @@ const BWPDiyLibrary = (() => {
       if (value === (key === "scale" ? defaultScale : 0)) delete data[key];
     }
     if (data.frame === true) delete data.frame;
+    for (const key of ["icon", "number", "glow"]) delete data[key];
     return data;
   }
 

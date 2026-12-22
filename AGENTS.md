@@ -35,7 +35,7 @@
 - 布局统一读写 `$HOME/.bwpdiy/layout.json`，写盘递归省略包内固定默认值、读取补齐。六卡型按“类型 × 框品”解耦，单卡 `layout` 仅覆盖实际框品。
 - 大卡默认 512 工作画布，按全部可见元素 alpha bbox 紧致返回；绝对 x 以牌框左缘为原点。`render_card/entity/portrait/field_portrait` 的 width/height 必须原生重绘，边长 ≤8192、总像素 ≤6400 万。
 - 小卡等级 0–3，0 仅底框和卡图；卡图沿用大卡偏移与框内视窗中心，默认上移视窗高度 2%。卡牌 `entity_art={offset_x,offset_y,scale,rotate}` 持久化独立变换并随版本共享，state 的 `art_*` 键可临时覆盖；边框 norm/blue/black/red。能量与倒计时在渲染库可共存，倒计时后绘制；气绝保留能量、隐藏普通倒计时，气绝组件最后绘制。0 级和 infinity 等规则见术语表。
-- 幻境小图使用独立布局与卡图参数，固定白色耐久；机制框支持 `chars_per_line/font_scale`。字体、牌框几何与卡图缓存须保持逐像素一致，测量路径不得污染缓存图。
+- 幻境小图使用独立布局与卡图参数，固定白色耐久；`portrait.icon/number/glow` 仅作当前预览与导出控制（缺省 true/true/true），不置脏、不写入作品或备份。头像高光与幻境银框分别使用 `portraits/portrait_highlight.png`、`field_highlight.png`；关闭泛光时通过 alpha 去除紫色像素。机制框支持 `chars_per_line/font_scale`。字体、牌框几何与卡图缓存须保持逐像素一致，测量路径不得污染缓存图。
 - 描述支持 `[[关键字]]`、`#xx` 图标；`text_layout=smart/off`，旧 wrap 是 smart 别名，off 可用 `text_font_size`。文本四边至少 4px padding，逐行严格居中。
 - smart：关键字首行/显式换行强制分段；DP 搜索最少行数，同质量候选从首行起逐行优先不拆领域词、完整子句边界和较大实际行宽，再比较后续行；完全相同则沿用最大填充贪心。全局字号从大到小逐号尝试，20/16/12 及以下至少 4/5/6 行。
 - 语义分词使用 `render/semantic.py` 最长匹配，内置通用领域词及官方/衍生物式神名，管线动态加入卡名、相关式神名及 `semantic_terms` 临时词；编辑器按全局、当前项目和当前式神（协战含双方）筛选机制名，在线版同源。拆词仅为同字号、同行数软罚项，无解时回退同字号无语义候选；官方式神新增须同步词典。

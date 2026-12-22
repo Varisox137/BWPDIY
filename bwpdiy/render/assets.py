@@ -88,8 +88,8 @@ class AssetLibrary:
     def icon(self, name: str) -> Image.Image:
         return self._img(f"icons/{name}.png")
 
-    def duo(self, name: str) -> Image.Image:
-        return self._img(f"duo/{name}.png")
+    def portrait(self, name: str) -> Image.Image:
+        return self._img(f"portraits/{name}.png")
 
     def mech(self, name: str) -> Image.Image:
         return self._img(f"mech/{name}.png")

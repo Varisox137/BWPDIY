@@ -10,7 +10,7 @@ import PIL
 from bwpdiy import __version__
 from bwpdiy.render import render_card, render_entity
 from bwpdiy.render.assets import FONT_FILES, get_library
-from bwpdiy.render.duo import render_portrait
+from bwpdiy.render.portrait import render_portrait
 from bwpdiy.render.layout import get_type_layout, load_layouts, merge_card_layout
 from bwpdiy.render.mech import render_mechanism
 from bwpdiy.web.sample_cards import SAMPLE_CARDS

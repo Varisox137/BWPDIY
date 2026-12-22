@@ -626,6 +626,11 @@ def test_portrait_preview_field_durability_and_fixed_white(client, project, libr
         json={"card": {**saved, "portrait": {**saved["portrait"], "scale": 1}}})
     assert doubled.status_code == 200 and doubled.content == base.content
     assert single.status_code == 200 and single.content != base.content
+    optional = client.post(
+        f"/api/projects/{project}/cards/测试幻境/portrait_preview",
+        json={"card": {**saved, "portrait": {**saved["portrait"], "icon": False,
+                                               "number": False, "glow": False}}})
+    assert optional.status_code == 200 and optional.content != base.content
 
 
 
